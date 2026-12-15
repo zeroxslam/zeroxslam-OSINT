@@ -1,0 +1,114 @@
+# zeroxslam OSINT
+
+A modified version of **Twm3 - Users**, originally by **mo-hussien-20**:
+<https://github.com/mo-hussien-20/Twm3-User-Osint>
+
+The original is MIT licensed and this fork stays MIT. The LICENSE file carries
+both copyright notices and must travel with the code. Everything listed under
+"What is different from the original" is the work of **zeroxslam**;
+everything else is the original author's.
+
+## What it is
+
+A desktop app for finding where a person or a handle appears online.
+
+- **Username lookup** - type a username and it is checked against 481 sites,
+  with the social platforms checked first.
+- **Name search** - type a display name. It searches the web for that name,
+  runs the same name as candidate usernames against the 481 sites, and reads
+  each platform's own profile page. Instagram and Facebook are read live
+  through public routes, with a dated archive copy as the fallback.
+
+## What is different from the original
+
+- **Name search** (new mode): a display name becomes candidate usernames, which
+  are then checked like any other username.
+- **Search chain**: DuckDuckGo, then Brave, Mojeek and Bing, each with a
+  fallback when one refuses, instead of a single engine.
+- **Live Instagram reads** through a public profile mirror, with a second
+  mirror behind it when the first has no data for a handle.
+- **Live Facebook reads** through Facebook's own public page plugin, which
+  needs no login.
+- **Archived copies** from the Wayback Machine when both live routes miss.
+  Every row produced this way says it is a snapshot, with its capture date.
+- **Honest misses**: a platform that could not be checked says so; it never
+  reports "not found" for a platform it did not actually search.
+- **Arabic input**: Arabic names are transliterated, with a common-name table,
+  so محمد صلاح becomes mohamed, mohamedsalah, mosalah and so on.
+- **Nickname-shaped candidates**: the short form people actually use
+  (mosalah for Mohamed Salah) and the joined name with a trailing underscore
+  (sadiesink_ for Sadie Sink) are tried early.
+- **A 100-follower floor** on the archive and second-mirror routes, so a
+  near-empty account is not reported as a hit for a famous name.
+- **Text zoom**: minus / plus in the top bar, Ctrl+plus, Ctrl+minus, Ctrl+0 and
+  Ctrl+scroll, 85% to 200%, remembered between runs. The app opens at 170%.
+- **Rebranded UI** and the original About panel removed.
+
+## Requirements
+
+- Python 3.10 or newer.
+- Third-party packages, installed with `pip install -r requirements.txt`:
+  customtkinter, pillow, requests, pysocks.
+
+## Files that must sit next to app.py
+
+`app.py`, `engine.py`, `tools.py`, `data.json` - all four are required.
+`icon.ico` and the `icons/` folder are optional; without them the app draws its
+own badges.
+
+## How to run it
+
+It is launched from a terminal. There is no installer.
+
+**Linux / macOS:**
+
+```
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+python3 app.py
+```
+
+**Windows (PowerShell or cmd), from the folder that holds the files:**
+
+```
+py -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python app.py
+```
+
+If `python` is not on PATH on Windows, use `py app.py`.
+
+## What has actually been run
+
+- **Linux**: yes. Python 3.10.12, on a headless X server (Xvfb) inside a
+  container - the window, the searches, the export, the history and settings
+  windows were all exercised there, and the screenshots were taken from it.
+- **Windows**: the code is plain Tkinter/customtkinter and should behave the
+  same, but it has **not** been run on Windows by the person who made these
+  changes. Treat Windows as untested rather than as supported.
+
+## Known limitations
+
+- Instagram and Facebook block direct reads from many networks, including the
+  one this was built on. That is why both platforms go through public routes
+  instead of their own pages. Those routes do not cover every account: a miss
+  falls through to the archive and is never reported as "not found".
+- archive.org rate-limits: more than a few runs in a couple of minutes will
+  make the archive rows fail with a connection error.
+- A name search with the full 481-site pass takes minutes, because every
+  candidate username is checked against every site.
+
+## Credits
+
+- **Twm3 - Users**, the original application: mo-hussien-20,
+  <https://github.com/mo-hussien-20/Twm3-User-Osint>
+- Site list adapted from the Sherlock Project (MIT):
+  <https://github.com/sherlock-project/sherlock>
+- Modifications and additions: zeroxslam
+
+## License
+
+MIT. See [LICENSE](LICENSE), which carries the original copyright notice and
+the Sherlock notice as well as this fork's.
