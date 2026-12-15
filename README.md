@@ -8,6 +8,25 @@ both copyright notices and must travel with the code. Everything listed under
 "What is different from the original" is the work of **zeroxslam**;
 everything else is the original author's.
 
+## Download and run (Linux, including Kali)
+
+First time only, install the two system packages it needs:
+
+```
+sudo apt install -y python3-tk python3-venv
+```
+
+Then, every time:
+
+```
+git clone https://github.com/zeroxslam/zeroxslam-OSINT.git && cd zeroxslam-OSINT
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+python3 app.py
+```
+
+That is the whole thing: clone, install, run. The Windows commands are further down.
+
 ## What it is
 
 A desktop app for finding where a person or a handle appears online.
