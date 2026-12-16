@@ -25,6 +25,44 @@ HEADERS = {
 }
 
 
+IG_CRAWLER_HEADERS = {
+    "User-Agent": "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+    "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+IG_OG_TITLE = re.compile(r'property="og:title"\s+content="([^"]*)"')
+
+
+def check_instagram(username, proxy=None):
+    """Instagram decided by its own profile page, not by a mirror.
+
+    The data file used to probe imginn.com, which now answers 403 to everything,
+    so Instagram came back "error" for every username and a real account was
+    never reported. Instagram itself answers a real handle with the account's
+    name in og:title when the request looks like a link preview, and a handle
+    that does not exist with an empty shell.
+    """
+    url = "https://instagram.com/%s" % username
+    try:
+        r = requests.get("https://www.instagram.com/%s/" % username,
+                         headers=IG_CRAWLER_HEADERS, timeout=10,
+                         proxies={"http": proxy, "https": proxy} if proxy else None)
+    except requests.RequestException:
+        return "error"
+    if r.status_code in (403, 429) or r.status_code >= 500:
+        return "error"
+    body = r.text or ""
+    if looks_blocked(body):
+        return "error"
+    shown = IG_OG_TITLE.search(body)
+    name = (shown.group(1) if shown else "").strip().lower()
+    if name and "log in" not in name:
+        return "found"
+    if r.status_code == 200:
+        return "not found"
+    return "error"
+
+
 def check_site(name, info, username, proxy=None):
     """Returns (name, url, status). status: found / not found / error / invalid.
 
@@ -32,6 +70,10 @@ def check_site(name, info, username, proxy=None):
            (SOCKS needs:  pip install requests[socks])
     """
     url = info["url"].format(username)
+
+    # Instagram answers its own page; the mirror in the data file is dead
+    if name.lower() == "instagram":
+        return name, url, check_instagram(username, proxy=proxy)
 
     # 1) is the username valid for this site?
     regex = info.get("regexCheck")

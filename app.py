@@ -566,6 +566,8 @@ AR_LETTERS = {
 # leaves out the short vowels, so letter-by-letter transliteration gives
 # "mhmd" where people actually write "mohamed"; these cover that gap.
 AR_NAMES = {
+    "\u0627\u064a\u0627\u062f": ["eyad", "iyad", "ayad", "eiad", "aiad"],
+    "\u0627\u064a\u0647": ["aya", "aiya"],
     "\u0645\u062d\u0645\u062f": ["mohamed", "mohammed", "muhammad"],
     "\u0627\u062d\u0645\u062f": ["ahmed", "ahmad"],
     "\u0645\u062d\u0645\u0648\u062f": ["mahmoud", "mahmud"],
@@ -639,6 +641,9 @@ def name_fold(text):
     """Lowercase, strip diacritics and Arabic tatweel, keep letters and digits."""
     text = (text or "").strip().lower()
     text = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", text)      # harakat + tatweel
+    # Arabic-Indic digits are the same digits: "٧٠٠" must match "700"
+    text = text.translate({0x660 + i: 0x30 + i for i in range(10)})
+    text = text.translate({0x6f0 + i: 0x30 + i for i in range(10)})
     # Latin accents are part of the letter, not a separator. Without this,
     # "Ellie Mîna" split into "ellie", "m" and "na" and the tool searched for
     # names nobody typed.
@@ -744,6 +749,16 @@ def name_candidates(display_name, limit=NAME_CAND_DEFAULT):
     bases.append(primary)
     if alternate != primary:
         bases.append(alternate)
+    # an Arabic name has several Latin spellings and the owner may use any of
+    # them in a handle: "اياد 700" must try eyad700, not only ayad700
+    for index, word in enumerate(words):
+        if not name_has_arabic(word):
+            continue
+        for form in (name_latin_forms(word) or [])[1:]:
+            extra = list(primary)
+            extra[index] = form
+            if extra not in bases:
+                bases.append(extra)
 
     out = []
 
@@ -1356,10 +1371,13 @@ for _ar, _forms in AR_NAMES.items():
 
 def name_arabic_spelling(display_name):
     """'Mohamed Kamal' -> 'محمد كمال' when every word is a name we know."""
-    words = [w for w in re.split(r"[^A-Za-z\u0600-\u06FF]+", name_fold(display_name)) if w]
+    tokens = [t for t in re.split(r"\s+", name_fold(display_name)) if t]
     out = []
-    for word in words:
-        arabic = AR_LATIN_REVERSE.get(word)
+    for token in tokens:
+        if token.isdigit():
+            out.append(token)          # a number is written the same in both scripts
+            continue
+        arabic = AR_LATIN_REVERSE.get(token)
         if not arabic:
             return ""
         out.append(arabic)
@@ -1388,11 +1406,29 @@ def name_query_names(display_name):
                     if not unicodedata.combining(ch)))
 
     if name_has_arabic(raw):
+        # every word is kept, in order: an Arabic word gets its Latin spellings
+        # and a Latin word or a number stays exactly as it was typed, so
+        # "اياد 700" also searches "eyad 700" and not "eyad"
+        tokens = [t for t in re.split(r"\s+", name_fold(raw)) if t]
+        latin_tokens = []
+        for token in tokens:
+            if name_has_arabic(token):
+                forms_token = name_latin_forms(token)
+                latin_tokens.append(forms_token or [token])
+            else:
+                latin_tokens.append([token])
         words = [w for w in re.split(r"[^\u0600-\u06FF]+", name_fold(raw)) if w]
         forms = [name_latin_forms(w) for w in words]
+        if all(latin_tokens):
+            primary = [options[0] for options in latin_tokens]
+            add(" ".join(primary))
+            for index, options in enumerate(latin_tokens):
+                for option in options[1:]:
+                    alternate = list(primary)
+                    alternate[index] = option
+                    add(" ".join(alternate))
         if forms and all(forms):
             primary = [f[0] for f in forms]
-            add(" ".join(primary))
             # the other ways people write the same name in Latin letters
             for index, options in enumerate(forms):
                 for option in options[1:]:
@@ -1813,7 +1849,7 @@ def name_fb_check_row(searched, row, timeout=NAME_VERIFY_TIMEOUT):
     page = name_fb_page(row.get("handle") or "", timeout=timeout)
     state = page.get("state")
     if state == "found":
-        shared = name_display_matches(searched, page.get("name"))
+        shared = name_display_matches(searched, page.get("name"), row.get("handle") or "")
         if shared is False:
             # the page exists but calls itself something else: not this person
             return {"check": "dead (page names another person)", "drop": True,
@@ -1941,7 +1977,7 @@ def name_facebook_public(display_name, limit=NAME_DIRECT_MAX, timeout=NAME_VERIF
             seen.add(key)
             people.append({"handle": handle, "name": shown, "url":
                            "https://www.facebook.com/%s" % handle,
-                           "match": name_display_matches(display_name, shown),
+                           "match": name_display_matches(display_name, shown, handle),
                            "read": "", "detail": "listed under \"%s\"" % slug})
     if not people:
         if not answered:
@@ -1964,7 +2000,8 @@ def name_facebook_public(display_name, limit=NAME_DIRECT_MAX, timeout=NAME_VERIF
         if page["state"] == "found":
             person["name"] = page["name"]
             person["url"] = page["url"]
-            person["match"] = name_display_matches(display_name, page["name"])
+            person["match"] = name_display_matches(display_name, page["name"],
+                                                   person.get("handle") or "")
             canonical = str(page.get("canonical") or person["handle"]).lower()
             if canonical in by_canonical:
                 continue                     # the same account, another spelling
@@ -2549,7 +2586,7 @@ def name_words_any_script(text):
     return out
 
 
-def name_display_matches(searched, shown):
+def name_display_matches(searched, shown, handle=""):
     """Does the profile's own name carry the searched name?
 
     True or False when the page shows a name, None when it shows none: a route
@@ -2558,11 +2595,48 @@ def name_display_matches(searched, shown):
     """
     if not (shown or "").strip():
         return None
-    wanted = name_words_any_script(searched)
     got = name_words_any_script(shown)
-    if not wanted or not got:
+    if not got:
         return None
-    return wanted <= got
+    words = [w for w in re.split(r"[^0-9A-Za-z\u0600-\u06FF]+", name_fold(searched or "")) if w]
+    if not words:
+        return None
+    # every word of the searched name must be on the page, in either script.
+    # It is per word, not per spelling: "اياد" and "eyad" are one word, and a
+    # page that says "Eyad" carries it.
+    handle_low = (handle or "").lower()
+    for word in words:
+        forms = name_word_forms(word) or {word}
+        if forms & got:
+            continue
+        # A number in a name is usually the handle's suffix, not part of the
+        # name the account shows: "eyad 700" and a page called "EYAD" whose
+        # handle is eyad700 is that person. Only a number gets this allowance.
+        if word.isdigit() and word in handle_low:
+            continue
+        return False
+    return True
+
+
+def name_sort_rows(rows):
+    """Real name matches first; a page whose own name does not carry the searched
+    name goes to the bottom and says what it is.
+
+    The row is kept, never silently dropped: the engine did find the name on
+    that page, it is just not the account's own name. Marking it "OK" would
+    read as a match, which is the one thing these rows must not do.
+    """
+    good, unsure, weak = [], [], []
+    for row in rows:
+        state = row.get("name_match")
+        if state is False:
+            row["check"] = "reachable (the page's own name is someone else)"
+            weak.append(row)
+        elif state is None:
+            unsure.append(row)
+        else:
+            good.append(row)
+    return good + unsure + weak
 
 
 def name_dedupe_key(platform, row):
@@ -4415,7 +4489,7 @@ class App(ctk.CTk):
                     elif page["state"] == "found":
                         check = "OK"
                         ig_pages["found"] += 1
-                        shared = name_display_matches(name, page["name"])
+                        shared = name_display_matches(name, page["name"], row.get("handle") or "")
                         row["name_match"] = shared
                         if shared is not False:
                             row["name"] = page["name"]
@@ -4470,7 +4544,7 @@ class App(ctk.CTk):
 
             def keep(entry, shown_name):
                 """Keep a page only when its own name carries the searched name."""
-                shared = name_display_matches(name, shown_name)
+                shared = name_display_matches(name, shown_name, entry.get("handle") or "")
                 if shared is False:
                     stats["name_missed"] += 1
                     return False
@@ -4605,6 +4679,8 @@ class App(ctk.CTk):
         # every exit from here reports what was really looked at, including the
         # handles read on the platform itself when they found nothing
         stats["checked"] = len(handles_seen | direct_keys)
+        rows = name_sort_rows(rows)
+
         if direct_rows:
             for entry in direct_rows:
                 key = name_dedupe_key(platform, entry)
@@ -4641,7 +4717,7 @@ class App(ctk.CTk):
                 label = "Facebook name directory"
                 if source_used:
                     label += " + " + " + ".join(source_used)
-                return rows, label, "accounts", "", stats
+                return name_sort_rows(rows), label, "accounts", "", stats
             return rows, " + ".join(source_used) or "search", "accounts", "", stats
 
         if direct_unknown:
