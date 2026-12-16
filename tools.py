@@ -115,10 +115,23 @@ def clear_history():
 
 
 def pretty_time(iso):
+    """A stored time, shown in this machine's own clock.
+
+    History is written in local time with no offset, so it prints as it was
+    written. A stamp that does carry an offset (written by another machine, or
+    by a newer version) is converted to local time instead of being shown as
+    somebody else's wall clock.
+    """
     try:
-        return datetime.fromisoformat(iso).strftime("%Y-%m-%d  %H:%M")
+        moment = datetime.fromisoformat(iso)
     except Exception:
         return iso
+    try:
+        if moment.tzinfo is not None:
+            moment = moment.astimezone()
+    except Exception:
+        pass
+    return moment.strftime("%Y-%m-%d  %H:%M")
 
 
 def found_map(entry):
