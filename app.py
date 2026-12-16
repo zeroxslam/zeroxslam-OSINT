@@ -58,6 +58,30 @@ FONT = "Segoe UI"
 # value enlarges or shrinks all of it: main window, rows, history,
 # settings and every dialog. The level is saved in config.json.
 # ---------------------------------------------------------------------
+# right-to-left display
+# Tk draws text left to right and has no bidi support, so a line of Arabic
+# comes out mirrored. python-bidi reorders a line into the visual order Tk
+# actually draws. Anything without Arabic is left exactly as it is.
+try:
+    from bidi.algorithm import get_display as _bidi_display
+except Exception:
+    _bidi_display = None
+
+_ARABIC_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
+
+
+def rtl(text):
+    """A line that has Arabic in it, reordered for Tk. Everything else untouched."""
+    if not _bidi_display or not text or not _ARABIC_RE.search(text):
+        return text
+    try:
+        return "\n".join(_bidi_display(line) if _ARABIC_RE.search(line) else line
+                         for line in text.split("\n"))
+    except Exception:
+        return text
+
+
+# ---------------------------------------------------------------------
 UI_SCALE = 1.70
 UI_SCALE_MIN = 0.85
 UI_SCALE_MAX = 2.00
@@ -148,12 +172,18 @@ def apply_scale(value):
     except (TypeError, ValueError):
         value = UI_SCALE_DEFAULT
     UI_SCALE = max(UI_SCALE_MIN, min(UI_SCALE_MAX, round(value, 2)))
-    for (base, _weight), font in list(_CTK_FONTS.items()):
+    # keys are (base, weight) for ctk_font/tk_font and ("mono", base, weight)
+    # for the monospace fonts, so read the base size by position instead of
+    # unpacking a fixed pair - a three-part key used to abort this whole loop
+    # and leave every font and button at the old size.
+    for key, font in list(_CTK_FONTS.items()):
+        base = key[1] if len(key) == 3 else key[0]
         try:
             font.configure(size=ui_px(base))
         except Exception:
             pass
-    for (base, _weight), font in list(_TK_FONTS.items()):
+    for key, font in list(_TK_FONTS.items()):
+        base = key[1] if len(key) == 3 else key[0]
         try:
             font.configure(size=ui_px(base))
         except Exception:
@@ -2651,7 +2681,7 @@ class App(ctk.CTk):
     def _tool_show(self, text):
         try:
             self.tool_panel.out.delete("1.0", "end")
-            self.tool_panel.out.insert("end", text)
+            self.tool_panel.out.insert("end", rtl(text))
         except Exception:
             pass
 

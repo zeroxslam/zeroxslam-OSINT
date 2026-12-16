@@ -65,6 +65,15 @@ def build(parent, ctk, bg, card, border, text, mono):
     out = ctk.CTkTextbox(frame, font=mono, fg_color=card, border_color=border,
                          border_width=1, text_color=text, wrap="word")
     out.pack(fill="both", expand=True, pady=(10, 8))
+
+    def _no_typing(event):
+        # The results box is for reading and copying. Ctrl+C and Ctrl+A still
+        # work; every other key is swallowed so nothing can be edited by mistake.
+        if event.state & 0x4:
+            return None
+        return "break"
+
+    out.bind("<Key>", _no_typing)
     frame.out = out
     return frame
 
