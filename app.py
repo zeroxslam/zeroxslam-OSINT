@@ -29,6 +29,7 @@ import sys
 import threading
 import time
 import tkinter as tk
+import unicodedata
 import tkinter.font as tkfont
 import urllib.error
 import urllib.parse
@@ -571,6 +572,12 @@ def name_fold(text):
     """Lowercase, strip diacritics and Arabic tatweel, keep letters and digits."""
     text = (text or "").strip().lower()
     text = re.sub(r"[\u064b-\u065f\u0670\u0640]", "", text)      # harakat + tatweel
+    # Latin accents are part of the letter, not a separator. Without this,
+    # "Ellie Mîna" split into "ellie", "m" and "na" and the tool searched for
+    # names nobody typed.
+    if any(ord(ch) > 127 for ch in text):
+        text = "".join(ch for ch in unicodedata.normalize("NFKD", text)
+                       if not unicodedata.combining(ch))
     return text
 
 
