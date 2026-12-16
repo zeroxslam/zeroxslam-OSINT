@@ -1431,6 +1431,21 @@ def name_query_shapes(platform, spelling):
 
     add('site:%s "%s"' % (site, clean))                    # the name, quoted
     add('site:%s %s' % (site, clean))                      # the name, as typed
+    if platform == "facebook":
+        # Facebook writes a profile URL in four shapes, and a plain
+        # site:facebook.com search returns mostly posts and groups instead of
+        # profiles. Each shape below asks for one of the profile forms by name:
+        #   /people/Name/123456          the modern profile URL
+        #   /profile.php?id=123456       the older profile URL
+        #   /public/Name                 Facebook's own name directory
+        add('site:facebook.com/people "%s"' % clean)
+        add('site:facebook.com inurl:people "%s"' % clean)
+        add('site:facebook.com inurl:profile.php "%s"' % clean)
+        add('site:facebook.com/public "%s"' % clean)
+        add('site:facebook.com "%s" profile' % clean)
+        if len(words) >= 2:
+            add('site:facebook.com/people "%s"' % " ".join(reversed(words)))
+            add('site:facebook.com/public "%s"' % "-".join(words))
     if len(words) >= 3:
         # the middle name is often the part a profile actually shows
         add('site:%s "%s"' % (site, " ".join(words[:2])))              # first middle
@@ -1665,6 +1680,295 @@ def name_facebook_plugin(handle, timeout=NAME_VERIFY_TIMEOUT):
     return {"state": "found", "name": name,
             "url": "https://www.facebook.com/%s" % handle,
             "detail": name}
+
+
+# =====================================================================
+# FACEBOOK'S OWN NAME DIRECTORY  (facebook.com/public/First-Last)
+# ---------------------------------------------------------------------
+# facebook.com/public/<First-Last> is Facebook's own list of accounts that
+# carry that name. It answers a plain browser request with no login, and it
+# prints each account's own display name next to its handle, so the name
+# filter can judge the list instead of guessing from a handle.
+#
+# This is the only route that finds accounts whose handle has nothing to do
+# with their name - david.miller.820309, ellie.mina.92 - which is most real
+# people. Guessing handles from a name cannot find those, and that is why a
+# Facebook name search used to come back with one row: it was reading guessed
+# handles, not Facebook's own list.
+#
+# What a listing proves: Facebook lists the account under that name. Each
+# listing is then read on its own page; when the page shows its name the row
+# says the page was read, and when the page answers with the login wall the
+# row says the name came from Facebook's directory only.
+# =====================================================================
+
+NAME_FB_PUBLIC = "https://www.facebook.com/public/{}"
+NAME_FB_SKIP_TEXT = {
+    "see photos", "see more", "add friend", "follow", "following", "message",
+    "view profile", "log in", "login", "like", "photos", "video", "about",
+    "forgot account?", "not now", "sign up", "facebook lite", "activity log",
+    "create page", "create ad", "privacy policy", "cookies", "careers", "help",
+}
+# links the directory page carries around its listings; none of them is a person
+NAME_FB_SKIP_PATH = {
+    "reg", "lite", "allactivity", "recover", "privacy", "ad_campaign", "pages",
+    "careers", "policies", "help", "legal", "settings", "watch", "marketplace",
+    "friends", "photos", "videos", "reels", "stories", "groups", "events",
+    "notifications", "messages", "bookmarks", "fundraisers", "gaming", "ads",
+    "business", "hashtag", "notes", "media", "video.php", "plugins", "dialog",
+    "home.php", "search", "public", "people", "profile.php", "sharer",
+}
+NAME_FB_GENERIC_NAME = {"", "facebook", "log into facebook", "log in or sign up to view",
+                        "log into facebook | facebook", "meta"}
+NAME_FB_ANCHOR = re.compile(
+    r'<a[^>]+href="(?:https?://(?:www\.|m\.|mbasic\.)?facebook\.com)?'
+    r'(/[^"#?]{2,90})(?:\?[^"]*)?"[^>]*>(.{0,240}?)</a>', re.S)
+
+
+def name_fb_directory_slugs(display_name):
+    """'Ellie M\u00eena' -> ['Ellie-Mina', 'Mina-Ellie'].
+
+    Facebook's directory is keyed by the name written with hyphens. Both word
+    orders are asked, because an account may show its name either way round.
+    """
+    words = [w for w in re.split(r"[^0-9A-Za-z\u0600-\u06FF]+", name_fold(display_name)) if w]
+    if not words:
+        return []
+    if len(words) == 1:
+        return [words[0]]
+    first_last = "-".join([words[0], words[-1]])
+    last_first = "-".join([words[-1], words[0]])
+    out = [first_last]
+    if last_first.lower() != first_last.lower():
+        out.append(last_first)
+    return out
+
+
+def name_fb_public_people(body, reserved=()):
+    """The (handle, display name) pairs on one facebook.com/public page."""
+    people, seen = [], set()
+    for path, text in NAME_FB_ANCHOR.findall(body or ""):
+        handle = urllib.parse.unquote(path.strip("/"))
+        if not handle or "/" in handle:
+            continue
+        if handle.lower() in reserved or handle.lower() in NAME_FB_SKIP_PATH:
+            continue
+        shown = html.unescape(re.sub(r"<[^>]+>", " ", text))
+        shown = re.sub(r"\s+", " ", shown).strip()
+        if shown.lower() in NAME_FB_SKIP_TEXT:
+            continue
+        if not NAME_HANDLE_RE.match(handle):
+            continue
+        key = handle.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        people.append((handle, shown))
+    return people
+
+
+def name_fb_page(handle, timeout=NAME_VERIFY_TIMEOUT):
+    """Read one facebook.com page and report what the page itself shows.
+
+    Returns {state: found|wall|missing|unknown, name, url, detail}. "wall" is
+    not a failure: it says Facebook answered with the login page, which is
+    what it does for most handles whether the account exists or not.
+    """
+    url = "https://www.facebook.com/%s" % handle
+    try:
+        response = requests.get(url, headers=NAME_BROWSER_HEADERS, timeout=timeout,
+                                allow_redirects=True,
+                                proxies=(({"http": NAME_PROXY, "https": NAME_PROXY})
+                                         if NAME_PROXY else None))
+    except Exception as exc:
+        return {"state": "unknown", "url": url, "detail": type(exc).__name__}
+    landed = (response.url or "").lower()
+    if "/login" in landed or "login.php" in landed:
+        return {"state": "wall", "url": url, "detail": "the page answers with a login wall"}
+    if response.status_code in (404, 410):
+        return {"state": "missing", "url": url, "detail": "HTTP %d" % response.status_code}
+    shown = name_og_title(response.text)
+    if shown and shown.strip().lower() not in NAME_FB_GENERIC_NAME:
+        # the landing URL is the account's own handle, so two spellings of the
+        # same account come back to one row
+        segs = [s for s in urllib.parse.urlsplit(response.url).path.split("/") if s]
+        canonical = urllib.parse.unquote(segs[0]) if segs and segs[0] not in (
+            "people", "profile.php") else handle
+        return {"state": "found", "name": shown.strip(),
+                "url": "https://www.facebook.com/%s" % canonical,
+                "canonical": canonical, "detail": shown.strip()[:60]}
+    return {"state": "unknown", "url": url, "detail": "the page shows no profile name"}
+
+
+def name_fb_check_row(searched, row, timeout=NAME_VERIFY_TIMEOUT):
+    """Check one Facebook row by reading its own page.
+
+    The link-check used for other platforms sends a plain request, and
+    facebook.com answers a plain request with HTTP 400 - so a real page would
+    be marked unchecked. This reads the page the way a browser does and lets
+    the page's own name decide the row.
+
+    Returns {check, drop, name, canonical, detail}.
+    """
+    page = name_fb_page(row.get("handle") or "", timeout=timeout)
+    state = page.get("state")
+    if state == "found":
+        shared = name_display_matches(searched, page.get("name"))
+        if shared is False:
+            # the page exists but calls itself something else: not this person
+            return {"check": "dead (page names another person)", "drop": True,
+                    "detail": page.get("detail") or ""}
+        return {"check": "OK", "drop": False, "name": page.get("name"),
+                "canonical": page.get("canonical"),
+                "detail": page.get("detail") or ""}
+    if state == "missing":
+        return {"check": "dead (HTTP 404)", "drop": True,
+                "detail": page.get("detail") or ""}
+    if state == "wall":
+        # Facebook answers most handles with the login page whether the account
+        # exists or not, so this is neither proof nor disproof
+        return {"check": "reachable (login wall)", "drop": False,
+                "detail": page.get("detail") or ""}
+    return {"check": "unchecked (%s)" % (page.get("detail") or "no answer"),
+            "drop": False, "detail": page.get("detail") or ""}
+
+
+# =====================================================================
+# INSTAGRAM'S OWN PROFILE PAGE  (read the way a browser preview does)
+# ---------------------------------------------------------------------
+# A plain request to instagram.com/<handle>/ gets the logged-out shell with
+# no profile name in it, so the link check could only say "reachable".
+# Instagram still serves the full profile page with its og:title to a link
+# preview crawler, and that title is the account's own name:
+#   "NASA (@nasa) • Instagram photos and videos"
+# A handle that does not exist answers with the plain shell and no og:title,
+# so the page itself separates a real account from a guess.
+# =====================================================================
+
+NAME_CRAWLER_HEADERS = {
+    "User-Agent": "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+    "Accept": "text/html,application/xhtml+xml,*/*;q=0.8",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+NAME_IG_GENERIC_NAME = {"", "instagram", "log in", "login", "instagram photos and videos"}
+
+
+def name_ig_page(handle, timeout=NAME_VERIFY_TIMEOUT):
+    """Read one Instagram profile page and return the account's own name.
+
+    Returns {state: found|missing|unknown|rate, name, handle, url, detail}.
+    "rate" means Instagram answered with a rate limit; the caller should stop
+    asking rather than hammer it.
+    """
+    handle = (handle or "").strip().lstrip("@")
+    if not handle:
+        return {"state": "unknown", "detail": "no handle", "url": ""}
+    url = "https://www.instagram.com/%s/" % handle
+    try:
+        response = requests.get(url, headers=NAME_CRAWLER_HEADERS, timeout=timeout,
+                                allow_redirects=True,
+                                proxies=(({"http": NAME_PROXY, "https": NAME_PROXY})
+                                         if NAME_PROXY else None))
+    except Exception as exc:
+        return {"state": "unknown", "url": url, "detail": type(exc).__name__}
+    if response.status_code == 429:
+        return {"state": "rate", "url": url, "detail": "Instagram rate limited the page read"}
+    if response.status_code in (404, 410):
+        return {"state": "missing", "url": url, "detail": "HTTP %d" % response.status_code}
+    shown = name_og_title(response.text)
+    low = (shown or "").lower()
+    if not shown or low in NAME_IG_GENERIC_NAME or "log in" in low:
+        # Instagram answers a handle that does not exist with the same shell it
+        # answers a plain request, and that shell carries no name
+        if response.status_code == 200:
+            # a real account answers with its name; a handle that does not exist
+            # answers with the same empty shell a plain request gets. It is not
+            # proof of absence either way, so it is reported as "nameless"
+            return {"state": "nameless", "url": url,
+                    "detail": "the page carries no profile name"}
+        return {"state": "unknown", "url": url, "detail": "HTTP %d" % response.status_code}
+    shown = re.sub(r"\s*[•|]\s*Instagram.*$", "", shown).strip()
+    real_handle = ""
+    in_title = re.search(r"\(@([A-Za-z0-9._]+)\)", shown)
+    if in_title:
+        real_handle = in_title.group(1)
+        shown = shown[:in_title.start()].strip()
+    if not shown:
+        return {"state": "unknown", "url": url, "detail": "no name before the handle"}
+    return {"state": "found", "name": shown, "handle": real_handle or handle,
+            "url": url, "detail": shown[:60]}
+
+
+def name_facebook_public(display_name, limit=NAME_DIRECT_MAX, timeout=NAME_VERIFY_TIMEOUT):
+    """Read Facebook's own name directory for this name.
+
+    Returns {state: found|none|unknown, people: [...], tried: [...], detail}.
+    Each person is {handle, name, url, match, read, detail}: match is True when
+    the account's own name carries the searched name, None when the name could
+    not be read, and False when it does not (those are dropped by the caller).
+    """
+    slugs = name_fb_directory_slugs(display_name)
+    if not slugs:
+        return {"state": "unknown", "people": [], "tried": [],
+                "detail": "the name has no letters to look up"}
+    reserved = NAME_PLATFORMS["facebook"]["reserved"]
+    people, seen, tried, answered, notes = [], set(), [], 0, []
+    for slug in slugs:
+        url = NAME_FB_PUBLIC.format(urllib.parse.quote(slug))
+        tried.append(slug)
+        try:
+            response = requests.get(url, headers=NAME_BROWSER_HEADERS, timeout=timeout,
+                                    allow_redirects=True,
+                                    proxies=(({"http": NAME_PROXY, "https": NAME_PROXY})
+                                             if NAME_PROXY else None))
+        except Exception as exc:
+            notes.append("%s: %s" % (slug, type(exc).__name__))
+            continue
+        if response.status_code != 200:
+            notes.append("%s: HTTP %d" % (slug, response.status_code))
+            continue
+        answered += 1
+        for handle, shown in name_fb_public_people(response.text, reserved):
+            key = handle.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            people.append({"handle": handle, "name": shown, "url":
+                           "https://www.facebook.com/%s" % handle,
+                           "match": name_display_matches(display_name, shown),
+                           "read": "", "detail": "listed under \"%s\"" % slug})
+    if not people:
+        if not answered:
+            return {"state": "unknown", "people": [], "tried": tried,
+                    "detail": "the name directory did not answer (%s)" % "; ".join(notes[:2])}
+        return {"state": "none", "people": [], "tried": tried,
+                "detail": "Facebook's name directory lists no account under %s"
+                          % " / ".join(tried)}
+
+    # read each listing on its own page: the page's own name is better evidence
+    # than the listing, and its landing URL is the account's real handle
+    out, by_canonical = [], {}
+    for person in people[:max(limit, 1) * 2]:
+        if person["match"] is False:
+            out.append(person)
+            continue
+        page = name_fb_page(person["handle"], timeout=timeout)
+        person["read"] = page["state"]
+        person["detail"] = page.get("detail") or person["detail"]
+        if page["state"] == "found":
+            person["name"] = page["name"]
+            person["url"] = page["url"]
+            person["match"] = name_display_matches(display_name, page["name"])
+            canonical = str(page.get("canonical") or person["handle"]).lower()
+            if canonical in by_canonical:
+                continue                     # the same account, another spelling
+            by_canonical[canonical] = True
+        elif page["state"] == "missing":
+            continue                         # the listing points at no page
+        out.append(person)
+    return {"state": "found" if out else "none", "people": out, "tried": tried,
+            "detail": "Facebook's name directory: %d listing(s) under %s"
+                      % (len(out), " / ".join(tried))}
 
 
 # =====================================================================
@@ -3437,6 +3741,8 @@ class App(ctk.CTk):
             parts.append("%d result(s)" % stats["results"])
         if stats.get("checked"):
             parts.append("%d handle(s) checked" % stats["checked"])
+        if stats.get("directory"):
+            parts.append("%d listed in Facebook's name directory" % stats["directory"])
         if stats.get("matched"):
             parts.append("%d carried the name" % stats["matched"])
         if stats.get("name_missed"):
@@ -3920,6 +4226,51 @@ class App(ctk.CTk):
                 time.sleep(min(0.1, wait))
                 wait -= 0.1
 
+        # ---- Facebook's own name directory, before any engine
+        # facebook.com/public/<First-Last> is Facebook's own list of accounts
+        # carrying that name, and it answers without a login. It is asked first
+        # because it is the only route that finds accounts whose handle has
+        # nothing to do with their name, which is most real people. Each
+        # listing is read on its own page, so a row says whether the page was
+        # read or only listed.
+        directory_rows, directory_note = [], ""
+        if platform == "facebook":
+            directory = name_facebook_public(name)
+            directory_note = directory.get("detail") or ""
+            stats["directory"] = len(directory.get("people") or [])
+            for person in directory.get("people") or []:
+                if stopping():
+                    return [], "", "stopped", "", stats
+                if person.get("match") is False:
+                    stats["name_missed"] += 1
+                    continue
+                key = name_dedupe_key(platform, {"handle": person["handle"],
+                                                 "url": person["url"]})
+                if key in seen:
+                    continue
+                if len(rows) >= limit:
+                    break
+                seen.add(key)
+                handles_seen.add(key)
+                named_seen.add(key)
+                if person.get("read") == "found":
+                    engine = "Facebook's own name directory, page read"
+                    check = "OK"
+                else:
+                    engine = ("Facebook's own name directory (the page itself answers "
+                              "with a login wall)")
+                    check = "reachable (login wall)"
+                row = {"platform": platform,
+                       "name": person.get("name") or person["handle"],
+                       "handle": person["handle"], "url": person["url"],
+                       "check": check, "engine": engine,
+                       "name_match": person.get("match")}
+                rows.append(row)
+                directory_rows.append(row)
+            stats["matched"] = len(named_seen)
+            stats["handles"] = len(handles_seen)
+            stats["name_missed"] = len(handles_seen - named_seen)
+
         # ---- every spelling, every query shape, every source, more than one page
         for spelling in spellings:
             for shape_index, query in enumerate(name_query_shapes(platform, spelling)):
@@ -4023,11 +4374,56 @@ class App(ctk.CTk):
 
         if rows and verify:
             kept = []
+            ig_pages = {"blocked": False, "found": 0, "missed": 0}
             for position, row in enumerate(rows, start=1):
                 if stopping():
                     return [], "", "stopped", "", stats
+                if row.get("check"):
+                    # already read on the platform itself: the directory stage
+                    # opened this page, so it is not fetched a second time
+                    kept.append(row)
+                    continue
                 self.name_q.put(("checking", (platform, position, len(rows))))
-                check = name_verify_link(row["url"], platform)
+                if platform == "facebook":
+                    verdict = name_fb_check_row(name, row)
+                    check = verdict["check"]
+                    if verdict.get("name"):
+                        row["name"] = verdict["name"]
+                    if verdict.get("canonical"):
+                        row["canonical"] = verdict["canonical"]
+                    if verdict.get("detail"):
+                        row["detail"] = verdict["detail"]
+                elif platform == "instagram" and not ig_pages["blocked"]:
+                    # the page's own name is better evidence than the engine's
+                    # snippet, and it says which handle the account really uses
+                    page = name_ig_page(row["handle"])
+                    if page["state"] == "rate":
+                        ig_pages["blocked"] = True
+                        check = name_verify_link(row["url"], platform)
+                    elif page["state"] == "found":
+                        check = "OK"
+                        ig_pages["found"] += 1
+                        shared = name_display_matches(name, page["name"])
+                        row["name_match"] = shared
+                        if shared is not False:
+                            row["name"] = page["name"]
+                        # a page whose display name is shorter than the searched
+                        # name still keeps the row: the engine found the whole
+                        # name on the page itself, which is what let it in
+                    elif page["state"] == "missing":
+                        check = "dead (HTTP 404)"
+                    elif page["state"] == "nameless":
+                        # an empty page is not proof the account is gone: the
+                        # row keeps the engine's evidence and says what the page
+                        # itself showed
+                        ig_pages["missed"] += 1
+                        check = "reachable (no name on the page)"
+                        if ig_pages["missed"] >= 3 and not ig_pages["found"]:
+                            ig_pages["blocked"] = True
+                    else:
+                        check = name_verify_link(row["url"], platform)
+                else:
+                    check = name_verify_link(row["url"], platform)
                 self.name_q.put(("check", (platform, row["handle"], check)))
                 row["check"] = check
                 if check.startswith("dead"):
@@ -4036,6 +4432,17 @@ class App(ctk.CTk):
                     continue
                 kept.append(row)
             rows = kept
+            # two spellings of one account must not be listed twice: the page's
+            # own handle is the account, so it is the dedupe key when known
+            deduped, used_keys = [], set()
+            for row in rows:
+                canonical = str(row.get("canonical") or "").strip().lower()
+                key = ("canon:" + canonical) if canonical else name_dedupe_key(platform, row)
+                if key in used_keys:
+                    continue
+                used_keys.add(key)
+                deduped.append(row)
+            rows = deduped
         stats["found"] = len(rows)
         stats["checked"] = len(handles_seen)
 
@@ -4069,6 +4476,7 @@ class App(ctk.CTk):
                 direct_keys.add(handle.lower())
 
                 # a live read first, when the platform has a route that answers
+                fb_page_state = ""
                 if platform == "facebook":
                     page = name_facebook_plugin(handle)
                     if page["state"] == "found" and keep({
@@ -4079,8 +4487,38 @@ class App(ctk.CTk):
                             "engine": "live Facebook page via the public page plugin",
                             "name_match": None}, page.get("name")):
                         continue
+                    # the page itself, read the way a browser reads it: it often
+                    # shows the account's own name, and its landing URL says
+                    # which account an old vanity handle now points at
+                    own = name_fb_page(handle)
+                    fb_page_state = own["state"]
+                    if own["state"] == "found":
+                        if keep({"platform": platform,
+                                 "name": own.get("name") or handle,
+                                 "handle": handle, "url": own["url"],
+                                 "check": "OK", "canonical": own.get("canonical"),
+                                 "engine": "live Facebook page",
+                                 "name_match": None}, own.get("name")):
+                            continue
+                        continue        # the page names someone else
+                    if own["state"] == "missing":
+                        direct_missing += 1
+                        continue
 
                 if platform == "instagram":
+                    # the account's own page first: it answers with the name the
+                    # account shows, which is what decides a guessed handle
+                    own = name_ig_page(handle)
+                    if own["state"] == "found":
+                        if keep({"platform": platform,
+                                 "name": own.get("name") or handle,
+                                 "handle": own.get("handle") or handle,
+                                 "url": own["url"], "check": "OK",
+                                 "canonical": own.get("handle"),
+                                 "engine": "live Instagram page, name read from the page",
+                                 "name_match": None}, own.get("name")):
+                            continue
+                        continue        # the page names someone else
                     live = name_dumpor_profile(handle)
                     if live["state"] == "found":
                         extra = ("  |  %s followers" % live["followers"]) if live.get("followers") else ""
@@ -4124,6 +4562,16 @@ class App(ctk.CTk):
                             continue
                     if archived["state"] in ("unknown", "archived") and archived.get("detail"):
                         archive_note = archived["detail"]
+
+                if platform == "facebook" and fb_page_state:
+                    # the page was already read above: a login wall or a page with
+                    # no name on it is that same answer, not a second check
+                    detail = ("the page answers with a login wall"
+                              if fb_page_state == "wall" else "the page shows no profile name")
+                    if detail not in direct_unknown:
+                        direct_unknown.append(detail)
+                    stats.setdefault("direct_refused", []).append("%s: %s" % (handle, detail))
+                    continue
 
                 verdict = name_direct_profile(platform, handle)
                 if verdict["state"] == "found":
@@ -4170,17 +4618,26 @@ class App(ctk.CTk):
                 label = "direct check"
             if source_used:
                 label = " + ".join(source_used + [label])
+            if directory_rows:
+                label = "Facebook name directory + " + label
             return rows, label, "accounts", "", stats
 
         if rows:
             # the search found them and nothing on the platform itself added to
             # them: report what the search gave, never drop it for a blind route
+            if directory_rows:
+                label = "Facebook name directory"
+                if source_used:
+                    label += " + " + " + ".join(source_used)
+                return rows, label, "accounts", "", stats
             return rows, " + ".join(source_used) or "search", "accounts", "", stats
 
         if direct_unknown:
             detail = direct_unknown[0]
             if archive_note:
                 detail = "%s (archive: %s)" % (direct_unknown[0], archive_note)
+            if directory_note:
+                detail = "%s (%s)" % (detail, directory_note)
             if answered:
                 detail = ("searched with %s, then read %d handle(s) on the platform itself: %s"
                           % (", ".join(answered), stats["direct"], detail))
