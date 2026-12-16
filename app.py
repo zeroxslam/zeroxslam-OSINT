@@ -2429,18 +2429,36 @@ class App(ctk.CTk):
             return False
 
     def _top(self, title, w, h):
+        """A normal child window: title bar, working close button, Esc, and it
+        always lands on screen.
+
+        The window used to be positioned from the main window without any bound
+        on where that put it, was fixed-size, and had no close handler of its
+        own - so a window that landed off the visible area showed a black body
+        with its title bar out of reach and nothing to click.
+        """
         win = ctk.CTkToplevel(self)
         win.title(title)
         win.configure(fg_color=BG)
+        win.overrideredirect(False)                  # decorations stay on, always
+        win.protocol("WM_DELETE_WINDOW", win.destroy)   # the X button closes it
+        win.bind("<Escape>", lambda e: win.destroy())
+        screen_w = win.winfo_screenwidth()
+        screen_h = win.winfo_screenheight()
+        w = min(w, max(screen_w - 60, 360))
+        h = min(h, max(screen_h - 120, 260))
         x = self.winfo_x() + max((self.winfo_width() - w) // 2, 0)
         y = self.winfo_y() + max((self.winfo_height() - h) // 3, 0)
+        x = max(0, min(x, screen_w - w - 20))
+        y = max(0, min(y, screen_h - h - 80))        # room for the title bar
         win.geometry(f"{w}x{h}+{x}+{y}")
-        win.resizable(False, False)
+        win.minsize(360, 260)
+        win.resizable(True, True)
         win.transient(self)
-        win.bind("<Escape>", lambda e: win.destroy())
         if self._icon_path:
             win.after(250, lambda: self._apply_icon(win, self._icon_path))
-        win.after(120, win.lift)
+        win.after(60, win.lift)
+        win.after(160, win.focus_force)
         return win
 
     # ---- main UI (every widget gets an explicit background so no "boxes" show behind text)
@@ -2921,11 +2939,31 @@ class App(ctk.CTk):
 
     # ---- History window
     def open_history(self):
+        """Open the history window, or bring the one already open forward."""
         if self._alive(self._hist_win):
-            self._hist_win.lift()
+            try:
+                self._hist_win.deiconify()
+                self._hist_win.lift()
+                self._hist_win.focus_force()
+            except Exception:
+                pass
             return
         win = self._top(f"History - {APP_NAME}", 800, 700)
+        try:
+            self._build_history(win)
+        except Exception as exc:
+            # a half-built window is worse than no window: it shows a blank
+            # body and cannot be understood. Close it and say what happened.
+            try:
+                win.destroy()
+            except Exception:
+                pass
+            self._hist_win = None
+            messagebox.showerror(APP_NAME, "The history window could not be opened:\n%s" % exc)
+            return
         self._hist_win = win
+
+    def _build_history(self, win):
         ctk.CTkLabel(win, text="Search history", font=ctk_font(22, "bold"),
                      text_color=TEXT, fg_color=BG).pack(anchor="w", padx=22, pady=(18, 0))
         ctk.CTkLabel(win, text="Tick one search to view or re-run it, or two to compare them.",
@@ -2956,8 +2994,12 @@ class App(ctk.CTk):
                 ctk.CTkLabel(listf, text="No searches yet.", text_color=MUTED, fg_color=CARD).pack(pady=24)
                 return
             for e in hist:
+                if not isinstance(e, dict) or not e.get("username"):
+                    continue          # a damaged entry is skipped, not fatal
                 var = tk.BooleanVar(value=False)
-                label = f"{e['username'][:22]:<22}  {tools.pretty_time(e['time'])}    {e['found']} found"
+                label = "%s  %s    %s found" % (str(e.get("username", ""))[:22].ljust(22),
+                                                tools.pretty_time(e.get("time", "")),
+                                                e.get("found", 0))
                 ctk.CTkCheckBox(listf, text=label, variable=var, fg_color=ACCENT, hover_color="#1f6fe0",
                                 border_color=MUTED, text_color=TEXT, bg_color=CARD,
                                 font=mono_font(14)).pack(anchor="w", padx=12, pady=4)
@@ -3005,6 +3047,9 @@ class App(ctk.CTk):
         for text, cmd in (("View", do_view), ("Re-run", do_rerun), ("Compare", do_compare),
                           ("Delete", do_delete), ("Clear all", do_clear)):
             self._small_btn(btns, text, cmd, width=92).pack(side="left", padx=(0, 8))
+        # something to click even if a window manager hides the title bar
+        self._small_btn(btns, "Close", win.destroy, width=92).pack(side="right", padx=(8, 0))
+        win.protocol("WM_DELETE_WINDOW", win.destroy)
         refresh()
 
     # ---- Settings window
