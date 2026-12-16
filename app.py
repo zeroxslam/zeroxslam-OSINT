@@ -1016,6 +1016,8 @@ def name_ddg_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
     status, final, body = name_http_get(
         NAME_DDG_LITE + "?" + urllib.parse.urlencode(params), timeout=timeout)
     if name_ddg_blocked(status, body):
+        if status == 202:
+            raise NameBlocked("DuckDuckGo answered HTTP 202 with its bot challenge")
         raise NameBlocked("DuckDuckGo answered HTTP %s with a challenge page" % status)
     return name_ddg_parse(body)
 
@@ -1059,11 +1061,13 @@ def name_mojeek_parse(body):
 
 
 def name_mojeek_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
-    url = NAME_MOJEK_URL + urllib.parse.quote(query)
+    url = NAME_MOJEEK_URL + urllib.parse.quote(query)
     if page:
         url += "&s=" + str(10 * page)
     status, final, body = name_http_get(url, timeout=timeout)
     if name_mojeek_blocked(status, body):
+        if status == 403:
+            raise NameBlocked("Mojeek answered HTTP 403: it refuses this network")
         raise NameBlocked("Mojeek answered HTTP %s with a block page" % status)
     return name_mojeek_parse(body)
 
@@ -1113,6 +1117,8 @@ def name_brave_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
         url += "&offset=" + str(page + 1)
     status, final, body = name_http_get(url, timeout=timeout)
     if name_brave_blocked(status, body):
+        if status == 429:
+            raise NameBlocked("Brave answered HTTP 429: it is rate-limiting this connection")
         raise NameBlocked("Brave answered HTTP %s with a block page" % status)
     return name_brave_parse(body)
 
@@ -1124,7 +1130,7 @@ NAME_YAHOO_ANOMALY = ("captcha", "too many requests", "access denied", "unusual 
 
 
 def name_yahoo_blocked(status, body):
-    if status in (403, 418, 429):
+    if status in (403, 418, 429, 500, 502, 503):
         return True
     low = body.lower()
     if any(marker in low for marker in NAME_YAHOO_ANOMALY):
@@ -1178,15 +1184,53 @@ def name_yahoo_parse(body):
     return items
 
 
+# The main Yahoo host answers some networks with an empty HTTP 500 while the
+# regional hosts answer the same query with real results, so every query tries
+# them in turn and the host that works is remembered for the rest of the run.
+NAME_YAHOO_HOSTS = ("search.yahoo.com", "sg.search.yahoo.com", "de.search.yahoo.com",
+                    "fr.search.yahoo.com", "it.search.yahoo.com", "es.search.yahoo.com",
+                    "ca.search.yahoo.com", "au.search.yahoo.com")
+_name_yahoo_host = [None]
+
+
+def name_yahoo_fetch(url, timeout):
+    """Yahoo answers the same URL with HTTP 200 to a browser-shaped request and
+    with an empty HTTP 500 ("INKApi Error") to a bare one, so the request is
+    made with the full browser header set instead of the plain one.
+    """
+    proxy = _name_proxy_current or NAME_PROXY
+    response = requests.get(url, headers=NAME_BROWSER_HEADERS, timeout=timeout,
+                            allow_redirects=True,
+                            proxies=({"http": proxy, "https": proxy} if proxy else None))
+    return response.status_code, response.url, response.text
+
+
 def name_yahoo_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
-    """One Yahoo query. Raises NameBlocked when it refuses."""
-    url = NAME_YAHOO_URL + urllib.parse.quote(query)
-    if page:
-        url += "&b=" + str(1 + NAME_YAHOO_PAGE_SIZE * page)      # Yahoo's own step is 7
-    status, final, body = name_http_get(url, timeout=timeout)
-    if name_yahoo_blocked(status, body):
-        raise NameBlocked("Yahoo answered HTTP %s with a block page" % status)
-    return name_yahoo_parse(body)
+    """One Yahoo query, on the first host that answers it. Raises NameBlocked."""
+    hosts = list(NAME_YAHOO_HOSTS)
+    if _name_yahoo_host[0] in hosts:
+        hosts.remove(_name_yahoo_host[0])
+        hosts.insert(0, _name_yahoo_host[0])
+    reason = "no Yahoo host answered"
+    for host in hosts:
+        url = "https://%s/search?p=%s" % (host, urllib.parse.quote(query))
+        if page:
+            url += "&b=" + str(1 + NAME_YAHOO_PAGE_SIZE * page)      # Yahoo's own step is 7
+        try:
+            status, final, body = name_yahoo_fetch(url, timeout)
+        except Exception as exc:
+            reason = "%s: %s" % (host, type(exc).__name__)
+            continue
+        if name_yahoo_blocked(status, body):
+            reason = "%s answered HTTP %s%s" % (
+                host, status, " with an empty body" if not body.strip() else " with a block page")
+            continue
+        items = name_yahoo_parse(body)
+        if items:
+            _name_yahoo_host[0] = host
+            return items
+        reason = "%s answered, but the page carried no results" % host
+    raise NameBlocked(reason)
 
 
 NAME_YANDEX_URL = "https://yandex.com/search/?text="
@@ -1252,7 +1296,10 @@ def name_yandex_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
     status, final, body = name_http_get(url, timeout=timeout)
     if name_loose_blocked(status, body, NAME_YANDEX_ANOMALY):
         raise NameBlocked("Yandex answered HTTP %s with a block page" % status)
-    return name_loose_parse(body, ("serp-item", "OrganicTitle", "organic"))
+    items = name_loose_parse(body, ("serp-item", "OrganicTitle", "organic"))
+    if not items:
+        raise NameBlocked("Yandex answered with a JavaScript-only page: no results in the HTML")
+    return items
 
 
 def name_startpage_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
@@ -1261,8 +1308,13 @@ def name_startpage_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
         url += "&page=" + str(page + 1)
     status, final, body = name_http_get(url, timeout=timeout)
     if name_loose_blocked(status, body, NAME_STARTPAGE_ANOMALY):
+        if "anubis" in body.lower():
+            raise NameBlocked("Startpage answered with its JavaScript bot check (Anubis)")
         raise NameBlocked("Startpage answered HTTP %s with a block page" % status)
-    return name_loose_parse(body, ("w-gl__result", "result", "search-result"))
+    items = name_loose_parse(body, ("w-gl__result", "result", "search-result"))
+    if not items:
+        raise NameBlocked("Startpage answered, but the page carried no results")
+    return items
 
 
 def name_source_search(source, platform, name, query=None, page=0, proxy=None):
@@ -1912,13 +1964,22 @@ def name_http_get(url, timeout=NAME_REQUEST_TIMEOUT,
         "Accept-Language": "en-US,en;q=0.9,ar;q=0.8",
     })
     proxy = name_effective_proxy()
-    if proxy:
-        opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
-        with opener.open(req, timeout=timeout) as resp:
+    try:
+        if proxy:
+            opener = urllib.request.build_opener(
+                urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+            with opener.open(req, timeout=timeout) as resp:
+                return resp.status, resp.geturl(), resp.read().decode("utf-8", "replace")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             return resp.status, resp.geturl(), resp.read().decode("utf-8", "replace")
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return resp.status, resp.geturl(), resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as exc:
+        # A 403, 429 or 500 is an answer, not a crash: hand the status and the
+        # body back so the caller can say exactly why an engine refused.
+        try:
+            body = exc.read().decode("utf-8", "replace")
+        except Exception:
+            body = ""
+        return exc.code, getattr(exc, "url", url), body
 
 
 def name_looks_blocked(status, body):
@@ -2080,6 +2141,14 @@ def name_display_from_title(title, handle=None):
     if not title:
         return ""
     text = title
+    # a search result title can arrive as a breadcrumb instead of a name:
+    # "www. instagram . com › ellie_minaa Ellie Mina". Keep the name.
+    if "\u203a" in text or "\u00bb" in text:
+        text = re.split(r"[\u203a\u00bb]", text)[-1].strip()
+    text = re.sub(r"^(?:www\s*\.\s*)?[a-z0-9-]+\s*\.\s*(?:com|net|org|co|io)\b\s*",
+                  "", text, flags=re.I).strip()
+    if handle and text.lower().startswith(str(handle).lower()):
+        text = text[len(str(handle)):].strip(" -\u2013\u2014|\u2022\u00b7,")
     cuts = [" (@" + handle + ")" if handle else None, " (@", " (", " \u2022", " |",
             " - ", " \u2013 ", " \u2014 "]
     for cut in cuts:
@@ -2234,14 +2303,12 @@ def name_verify_link(url, platform, timeout=NAME_VERIFY_TIMEOUT):
     cfg = NAME_PLATFORMS[platform]
     try:
         status, final, body = name_http_get(url, timeout=timeout)
-    except urllib.error.HTTPError as exc:
-        if exc.code in (404, 410):
-            return "dead (HTTP %d)" % exc.code
-        if exc.code == 429:
-            return "rate limited, open to verify"
-        return "unchecked (HTTP %d)" % exc.code
     except Exception as exc:
         return "unchecked (%s)" % type(exc).__name__
+    if status in (404, 410):
+        return "dead (HTTP %d)" % status
+    if status == 429:
+        return "rate limited, open to verify"
 
     low = body.lower()
     for marker in cfg["not_found"]:
@@ -3263,6 +3330,8 @@ class App(ctk.CTk):
             left += "no results"
         if dead:
             left += "  |  refused: " + ", ".join(dead)
+        if stats.get("flaky"):
+            left += "  |  stopped answering: " + ", ".join(stats["flaky"])
         right = "direct: %d handle(s) read" % stats.get("direct", 0)
         if stats.get("direct_refused"):
             right += "  |  could not read: " + "; ".join(stats["direct_refused"][:3])
@@ -3802,7 +3871,12 @@ class App(ctk.CTk):
                                                        query=query, page=page, proxy=proxy)
                         except NameBlocked as exc:
                             stats["refused"] += 1
-                            if label not in stats.setdefault("dead", []):
+                            if label in (stats.get("ok") or []):
+                                # it answered earlier, so it is not a refusal:
+                                # it stopped answering part way through
+                                if label not in stats.setdefault("flaky", []):
+                                    stats["flaky"].append(label)
+                            elif label not in stats.setdefault("dead", []):
                                 stats["dead"].append(label)
                             if proxy:
                                 name_drop_proxy(proxy)
