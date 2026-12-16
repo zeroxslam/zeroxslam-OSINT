@@ -3250,6 +3250,36 @@ class App(ctk.CTk):
             w["link"].configure(text=note, fg=color if note else ACCENT)
 
     @staticmethod
+    def _name_stage_text(stats):
+        """What each stage did, in full: the engines first, then the platform's own pages."""
+        if not stats:
+            return ""
+        ok = stats.get("ok") or []
+        dead = stats.get("dead") or []
+        left = "engines: "
+        if stats.get("results"):
+            left += "%d result(s) from %s" % (stats["results"], ", ".join(ok) or "?")
+        else:
+            left += "no results"
+        if dead:
+            left += "  |  refused: " + ", ".join(dead)
+        right = "direct: %d handle(s) read" % stats.get("direct", 0)
+        if stats.get("direct_refused"):
+            right += "  |  could not read: " + "; ".join(stats["direct_refused"][:3])
+        return left + "  ||  " + right
+
+    @staticmethod
+    def _name_stage_short(stats):
+        """The same, squeezed into the one line a platform row has room for."""
+        if not stats:
+            return ""
+        dead = stats.get("dead") or []
+        refused = stats.get("direct_refused") or []
+        return "engines %d%s  |  direct %d%s" % (
+            stats.get("results", 0), (" (%d refused)" % len(dead)) if dead else "",
+            stats.get("direct", 0), (" (%d refused)" % len(refused)) if refused else "")
+
+    @staticmethod
     def _name_counts_text(stats):
         """What one platform's row stands on: asked, checked, matched, dropped."""
         if not stats:
@@ -3411,7 +3441,8 @@ class App(ctk.CTk):
                 account["engine"] = account.get("engine") or source
                 self._name_add_account(platform, account)
             self._name_state(platform, "Found %d" % len(rows), GREEN,
-                             "via %s  |  %d checked" % (source, stats.get("checked") or len(rows)))
+                             "via %s  |  %s" % (source, self._name_stage_short(stats)))
+            self.name_notes[platform] = self._name_stage_text(stats)
         elif kind == "check":
             platform, handle, text = data
             word, color = self._name_check_word(text)
@@ -3429,9 +3460,9 @@ class App(ctk.CTk):
         elif kind == "unknown":
             platform, detail, stats = data
             self.name_platform_stats[platform] = stats
-            self.name_notes[platform] = detail
-            self._name_state(platform, "Can't confirm", MUTED,
-                             "%d checked, none confirmed: %s" % (stats.get("checked") or 0, detail))
+            self.name_notes[platform] = "%s  ||  %s" % (detail, self._name_stage_text(stats))
+            self._name_state(platform, "Could not ask", AMBER,
+                             "%s  |  %s" % (self._name_stage_short(stats), detail))
         elif kind == "drop":
             platform, handle, check = data
             self.name_notes[platform] = "dropped a link that does not resolve (%s)" % check
@@ -3448,9 +3479,9 @@ class App(ctk.CTk):
         elif kind == "no_profile":
             platform, detail, stats = data
             self.name_platform_stats[platform] = stats
-            self.name_notes[platform] = detail
+            self.name_notes[platform] = "%s  ||  %s" % (detail, self._name_stage_text(stats))
             self._name_state(platform, "Not found", MUTED,
-                             "%d checked: %s" % (stats.get("checked") or 0, detail))
+                             "%s  |  %s" % (self._name_stage_short(stats), detail))
         elif kind == "no_answer":
             self.name_notes[data] = "the engine returned nothing for this query"
             self._name_state(data, "No answer", MUTED, "the engine returned nothing for this query")
@@ -3458,16 +3489,16 @@ class App(ctk.CTk):
             platform, detail, stats = data
             self.name_platform_stats[platform] = stats
             self.name_ignored.append(platform)
-            self.name_notes[platform] = detail
+            self.name_notes[platform] = "%s  ||  %s" % (detail, self._name_stage_text(stats))
             self._name_state(platform, "Not searched", AMBER,
-                             "no source honoured the site: filter")
+                             "%s  |  no source honoured the site: filter" % self._name_stage_short(stats))
         elif kind == "blocked":
             platform, detail, stats = data
             self.name_platform_stats[platform] = stats
             self.name_ignored.append(platform)
-            self.name_notes[platform] = detail
+            self.name_notes[platform] = "%s  ||  %s" % (detail, self._name_stage_text(stats))
             self._name_state(platform, "Not searched", AMBER,
-                             "every search source refused")
+                             "%s  |  every search source refused" % self._name_stage_short(stats))
         elif kind == "stopped":
             for platform, _pinned in NAME_ORDER:
                 if self.name_platform_rows.get(platform) and \
@@ -3541,6 +3572,10 @@ class App(ctk.CTk):
             if counts:
                 lines.append("%s\t--\t--\t--\tCOUNTS: %s"
                              % (dict(NAME_ORDER).get(platform, platform), counts))
+            stage = self._name_stage_text(stats)
+            if stage:
+                lines.append("%s\t--\t--\t--\tSTAGES: %s"
+                             % (dict(NAME_ORDER).get(platform, platform), stage))
         for platform, note in self.name_notes.items():
             lines.append("%s\t--\t--\t--\t%s" % (dict(NAME_ORDER).get(platform, platform), note))
         return "\n".join(lines)
@@ -3767,6 +3802,8 @@ class App(ctk.CTk):
                                                        query=query, page=page, proxy=proxy)
                         except NameBlocked as exc:
                             stats["refused"] += 1
+                            if label not in stats.setdefault("dead", []):
+                                stats["dead"].append(label)
                             if proxy:
                                 name_drop_proxy(proxy)
                                 stats["proxy_dead"] = stats.get("proxy_dead", 0) + 1
@@ -3809,6 +3846,8 @@ class App(ctk.CTk):
                             answered.append(label)
                         if label not in source_used:
                             source_used.append(label)
+                        if label not in stats.setdefault("ok", []):
+                            stats["ok"].append(label)
 
                         rejected = []
                         for found in name_rows_for_platform(platform, items, limit, name,
@@ -3948,6 +3987,8 @@ class App(ctk.CTk):
                 else:
                     if verdict.get("detail") not in direct_unknown:
                         direct_unknown.append(verdict.get("detail") or "no readable page")
+                    stats.setdefault("direct_refused", []).append(
+                        "%s: %s" % (handle, verdict.get("detail") or "no readable page"))
                     if verdict.get("fatal") and platform not in NAME_LIVE_ROUTES:
                         break                    # the whole platform answers this way
 
