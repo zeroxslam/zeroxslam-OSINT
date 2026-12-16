@@ -1843,6 +1843,12 @@ def name_fb_check_row(searched, row, timeout=NAME_VERIFY_TIMEOUT):
 #   "NASA (@nasa) • Instagram photos and videos"
 # A handle that does not exist answers with the plain shell and no og:title,
 # so the page itself separates a real account from a guess.
+#
+# Instagram has no public name directory to match Facebook's: the old
+# /web/search/topsearch/ endpoint now answers 404 with the logged-out page,
+# and /api/v1/users/web_profile_info/ answers 429 without a session. So a name
+# search on Instagram still needs an engine to name candidates; this route is
+# what then confirms them without a mirror and reads their real name.
 # =====================================================================
 
 NAME_CRAWLER_HEADERS = {
@@ -2413,6 +2419,10 @@ def name_handle_from_url(url, platform):
             if segs[-1].isdigit():
                 return "profile.php?id=" + segs[-1]
             return urllib.parse.unquote(segs[1])
+        if len(segs) > 1:
+            # a post, a photo, a video, a group, a permalink: a real page, but not
+            # an account, so it is never a row
+            return None
         if first in cfg["reserved"]:
             return None
         return first if NAME_HANDLE_RE.match(first) else None
@@ -2425,6 +2435,8 @@ def name_handle_from_url(url, platform):
             return None
         return first if NAME_HANDLE_RE.match(first) else None
 
+    if len(segs) > 1:
+        return None            # /p/<code>/, /reel/<code>/ and the like: not a profile
     if first in cfg["reserved"]:
         return None
     return first if NAME_HANDLE_RE.match(first) else None
