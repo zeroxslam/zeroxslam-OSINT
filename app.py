@@ -1765,7 +1765,30 @@ def name_display_from_title(title, handle=None):
     return text or title.strip()
 
 
-def name_rows_for_platform(platform, items, limit):
+def name_words(text):
+    """A line folded into comparable words, with the Arabic alef forms merged."""
+    folded = name_fold(text)
+    folded = "".join(AR_ALEF.get(ch, ch) for ch in folded)
+    return [w for w in re.split(r"[^0-9a-z\u0600-\u06FF]+", folded) if w]
+
+
+def name_matches_query(name, *texts):
+    """True only when every word of the searched name appears in the result.
+
+    A search engine that ignores the quoted name still returns pages from the
+    right site, and without this check those unrelated profiles were reported
+    as found. Better to show nothing than to show the wrong account.
+    """
+    wanted = name_words(name)
+    if not wanted:
+        return True
+    hay = set()
+    for text in texts:
+        hay.update(name_words(text))
+    return all(word in hay for word in wanted)
+
+
+def name_rows_for_platform(platform, items, limit, name=""):
     """Pick the results that really are profile pages on this platform."""
     cfg = NAME_PLATFORMS[platform]
     found, seen = [], set()
@@ -1779,6 +1802,8 @@ def name_rows_for_platform(platform, items, limit):
             if not handle:
                 continue
             url = cfg["url"].format(handle=handle)
+        if not name_matches_query(name, item.get("title", ""), item.get("snippet", ""), handle):
+            continue
         key = handle.lower()
         if key in seen:
             continue
@@ -3246,7 +3271,7 @@ class App(ctk.CTk):
                         answered.append(label)
                     if label not in source_used:
                         source_used.append(label)
-                    for found in name_rows_for_platform(platform, items, limit):
+                    for found in name_rows_for_platform(platform, items, limit, name):
                         key = found["handle"].lower()
                         if key in seen:
                             continue
