@@ -6,10 +6,11 @@ real data only. If the source cannot answer, the status is "unavailable" -
 never a made-up or empty "clean" result.
 
 Data source: a small Cloudflare Worker (PROXY_DEFAULT below) that answers with
-real city-level data. It needs the app key in PROXY_KEY_DEFAULT; both are set
-here so the tool works with no setup, and the IPINFO_PROXY / IPINFO_PROXY_KEY
-environment variables still override them. Without the proxy it falls back to
-ipinfo.io directly, and IPINFO_TOKEN is sent there as a Bearer token.
+real city-level data. Its address is set here so the tool works with no setup;
+the IPINFO_PROXY and IPINFO_PROXY_KEY environment variables still override it.
+There is no key to hide: the Worker limits how many requests one address can
+make instead. Without the proxy it falls back to ipinfo.io directly, and
+IPINFO_TOKEN is sent there as a Bearer token.
 
 Run it alone:
     python3 ip_lookup.py 8.8.8.8
@@ -31,7 +32,6 @@ TOKEN_ENV = "IPINFO_TOKEN"
 PROXY_ENV = "IPINFO_PROXY"
 PROXY_KEY_ENV = "IPINFO_PROXY_KEY"
 PROXY_DEFAULT = "https://ipinfo-proxy.elmarakbyeyad.workers.dev"
-PROXY_KEY_DEFAULT = "07c1f3914080cf7f1262a44caefc5594"
 TIMEOUT = 12
 USER_AGENT = "zeroxslam-osint/1.0"
 
@@ -150,7 +150,7 @@ def lookup(query):
     extra = {}
     if proxy:
         url = "%s?q=%s" % (proxy.rstrip("/"), urllib.parse.quote(ip))
-        key = (os.environ.get("IPINFO_PROXY_KEY") or "").strip() or PROXY_KEY_DEFAULT
+        key = (os.environ.get("IPINFO_PROXY_KEY") or "").strip()
         if key:
             extra["x-app-key"] = key
     else:
