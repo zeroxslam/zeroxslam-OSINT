@@ -44,10 +44,13 @@ import requests
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import tools
+import tool_tabs
 from engine import check_site
 
 APP_NAME = "zeroxslam OSINT"
 VERSION = "1.0.0"
+MODE_LABELS = {"username": "Username lookup", "name": "Name search",
+               "ip": "IP", "domain": "Domain", "email": "Email", "phone": "Phone"}
 FONT = "Segoe UI"
 
 # ---------------------------------------------------------------------
@@ -1859,12 +1862,14 @@ class App(ctk.CTk):
 
         self._build_ui()
         self._fit_header()
-        if str(self.cfg.get("mode", "")) == "name":
-            self._set_mode("Name search")
+        saved_mode = str(self.cfg.get("mode", "") or "")
+        if saved_mode in MODE_LABELS and saved_mode != "username":
+            self._set_mode(MODE_LABELS[saved_mode])
 
         self.protocol("WM_DELETE_WINDOW", self._on_close)
         for seq in ("<Control-e>", "<Control-E>"):
-            self.bind(seq, lambda e: self.export_name() if self.mode == "name" else self.export())
+            self.bind(seq, lambda e: self.export_name() if self.mode == "name"
+                      else (None if self.mode in tool_tabs.MODES else self.export()))
         for seq in ("<Control-h>", "<Control-H>"):
             self.bind(seq, lambda e: self.open_history())
         self.bind("<Escape>", lambda e: self.stop() if (self.running or self.name_running) else None)
@@ -2000,7 +2005,8 @@ class App(ctk.CTk):
         self.subtitle.pack(anchor="w")
         try:                                    # newer customtkinter has this widget
             self.mode_switch = sized(ctk.CTkSegmentedButton(
-                left, values=["Username lookup", "Name search"], height=28,
+                left, values=["Username lookup", "Name search",
+                              "IP", "Domain", "Email", "Phone"], height=28,
                 font=ctk_font(16), selected_color=ACCENT, selected_hover_color="#1f6fe0",
                 unselected_color=CARD_HI, unselected_hover_color="#202638", text_color=TEXT,
                 command=self._set_mode), None, 28, 16)
@@ -2014,6 +2020,9 @@ class App(ctk.CTk):
                             lambda: self._set_mode("Username lookup")).pack(side="left")
             self._small_btn(mode_row, "Name search",
                             lambda: self._set_mode("Name search")).pack(side="left", padx=(6, 0))
+            for _lbl in ("IP", "Domain", "Email", "Phone"):
+                self._small_btn(mode_row, _lbl,
+                                lambda v=_lbl: self._set_mode(v)).pack(side="left", padx=(6, 0))
         right = ctk.CTkFrame(head, fg_color=BG)
         right.pack(side="right", anchor="n")
         zoom = ctk.CTkFrame(right, fg_color=BG)
@@ -2176,6 +2185,9 @@ class App(ctk.CTk):
         self.name_site_box.pack(fill="x")
         self._build_name_rows()
 
+        # the four extra lookups share one panel; _set_mode shows it
+        self.tool_panel = tool_tabs.build(wrap, ctk, BG, CARD, BORDER, TEXT, mono_font(13))
+
         ctk.CTkLabel(self, text="Public data only  |  zeroxslam OSINT", text_color="#4a5163", fg_color=BG,
                      font=ctk_font(15)).pack(pady=(0, 8))
 
@@ -2235,6 +2247,9 @@ class App(ctk.CTk):
 
     # ---- scan control
     def start(self):
+        if self.mode in tool_tabs.MODES:
+            self.start_tool()
+            return
         if self.mode == "name":
             self.start_name()
             return
@@ -2292,6 +2307,8 @@ class App(ctk.CTk):
                          daemon=True).start()
 
     def stop(self):
+        if self.mode in tool_tabs.MODES:
+            return
         if self.mode == "name":
             self.stop_name()
             return
@@ -2618,20 +2635,63 @@ class App(ctk.CTk):
     # the Search / Stop buttons, the progress bar and the status line.
     # =====================================================================
 
+    def start_tool(self):
+        """One of the four extra lookups: read the box, run it, show the result."""
+        value = self.entry.get().strip()
+        if not value:
+            return
+        self.tool_panel.out.delete("1.0", "end")
+        self.search_btn.configure(state="disabled")
+        self.status_lbl.configure(text="Checking...")
+        tool_tabs.run_in_thread(
+            self.mode, value,
+            on_text=lambda text: self.after(0, lambda: self._tool_show(text)),
+            on_done=lambda: self.after(0, self._tool_done))
+
+    def _tool_show(self, text):
+        try:
+            self.tool_panel.out.delete("1.0", "end")
+            self.tool_panel.out.insert("end", text)
+        except Exception:
+            pass
+
+    def _tool_done(self):
+        try:
+            self.search_btn.configure(state="normal")
+            self.status_lbl.configure(text="Done  |  Enter to check again")
+        except Exception:
+            pass
+
     def _set_mode(self, value):
-        mode = "name" if value == "Name search" else "username"
+        mode = "username"
+        for key, label in MODE_LABELS.items():
+            if label == value:
+                mode = key
+                break
         if mode == self.mode:
             return
         if self.running or self.name_running:
             if getattr(self, "mode_switch", None) is not None:
-                self.mode_switch.set("Name search" if self.mode == "name" else "Username lookup")
+                self.mode_switch.set(MODE_LABELS.get(self.mode, "Username lookup"))
             self.status_lbl.configure(text="Stop the running search first")
             return
         self.mode = mode
         if getattr(self, "mode_switch", None) is not None:
-            self.mode_switch.set("Name search" if mode == "name" else "Username lookup")
+            self.mode_switch.set(MODE_LABELS.get(mode, "Username lookup"))
         self.entry.delete(0, "end")
         self.bar.set(0)
+        if mode in tool_tabs.MODES:
+            self.opts.pack_forget()
+            self.name_opts.pack_forget()
+            self.scroll.pack_forget()
+            self.name_scroll.pack_forget()
+            self.subtitle.configure(text=tool_tabs.MODE_STATUS[mode])
+            self.entry.configure(placeholder_text=tool_tabs.MODE_HINT[mode])
+            self.tool_panel.out.delete("1.0", "end")
+            self.tool_panel.pack(fill="both", expand=True)
+            self.status_lbl.configure(text="Ready  |  Enter to check")
+            return
+        self.tool_panel.pack_forget()
         if mode == "name":
             self.subtitle.configure(
                 text="Name search  |  the same name as usernames on 481 sites")
