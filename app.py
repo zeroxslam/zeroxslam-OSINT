@@ -3992,6 +3992,9 @@ class App(ctk.CTk):
                     if verdict.get("fatal") and platform not in NAME_LIVE_ROUTES:
                         break                    # the whole platform answers this way
 
+        # every exit from here reports what was really looked at, including the
+        # handles read on the platform itself when they found nothing
+        stats["checked"] = len(handles_seen | direct_keys)
         if direct_rows:
             for entry in direct_rows:
                 key = name_dedupe_key(platform, entry)
