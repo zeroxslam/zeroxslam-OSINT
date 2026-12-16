@@ -12,12 +12,28 @@ There is no key to hide: the Worker limits how many requests one address can
 make instead. Without the proxy it falls back to ipinfo.io directly, and
 IPINFO_TOKEN is sent there as a Bearer token.
 
+On top of that the tool runs four extra checks against free sources that need
+no key, and each one stands on its own:
+
+  reverse DNS  - the PTR name published for the address
+  network      - the network's own name, its range and the abuse contact (RDAP)
+  usage        - whether the address is hosting, VPN, mobile, proxy or Tor,
+                 from ipquery.io, which reports those flags itself
+  blocklist    - DNSBL lookups over DNS, each list checked against its own
+                 published test entry first so a list that refuses this
+                 resolver is reported as unavailable instead of clean
+
+A source that cannot answer prints "unavailable" with the reason. The blocklist
+lookups use the DNS code in domain_intel.py, which must sit in the same folder;
+without it that one line says so and the rest still works.
+
 Run it alone:
     python3 ip_lookup.py 8.8.8.8
     python3 ip_lookup.py google.com 1.1.1.1
     python3 ip_lookup.py --gui
 """
 
+import concurrent.futures
 import ipaddress
 import json
 import os
@@ -32,10 +48,17 @@ TOKEN_ENV = "IPINFO_TOKEN"
 PROXY_ENV = "IPINFO_PROXY"
 PROXY_KEY_ENV = "IPINFO_PROXY_KEY"
 PROXY_DEFAULT = "https://ipinfo-proxy.elmarakbyeyad.workers.dev"
+RDAP_IP = "https://rdap.org/ip/{ip}"
+IPQUERY = "https://api.ipquery.io/{ip}"
 TIMEOUT = 12
 USER_AGENT = "zeroxslam-osint/1.0"
 
 _cache = {}
+
+try:                    # the DNSBL lookups live in domain_intel.py, same folder
+    import domain_intel
+except ImportError:
+    domain_intel = None
 
 
 class LookupError(Exception):
@@ -82,13 +105,230 @@ def _get_json(url, extra_headers=None):
         raise LookupError("source did not return JSON")
 
 
+# ------------------------------------------------------- extra checks (free)
+def _ptr_name(ip):
+    """(name, error) for the reverse DNS record of one address."""
+    try:
+        name, _aliases, _addrs = socket.gethostbyaddr(ip)
+        return name.rstrip("."), ""
+    except socket.herror:
+        return "", "no reverse record published"
+    except (socket.gaierror, OSError) as e:
+        detail = getattr(e, "strerror", None) or str(e) or "lookup failed"
+        return "", "could not ask (%s)" % detail
+
+
+def _rdap_net(ip):
+    """The network's own name, range and abuse contact, from RDAP."""
+    out = {"ok": False, "error": "", "name": "", "handle": "", "range": "",
+           "abuse_name": "", "abuse_email": ""}
+    try:
+        data = _get_json(RDAP_IP.format(ip=urllib.parse.quote(ip)))
+    except LookupError as e:
+        out["error"] = str(e)
+        return out
+    if not isinstance(data, dict):
+        out["error"] = "unexpected reply"
+        return out
+    out["name"] = str(data.get("name", "") or "")
+    out["handle"] = str(data.get("handle", "") or "")
+    start, end = str(data.get("startAddress", "") or ""), str(data.get("endAddress", "") or "")
+    if start and end:
+        out["range"] = "%s - %s" % (start, end)
+
+    def walk(entities):
+        for ent in entities or []:
+            roles = [str(r).lower() for r in (ent.get("roles") or [])]
+            name = email = ""
+            card = ent.get("vcardArray")
+            if isinstance(card, list) and len(card) > 1:
+                for item in card[1]:
+                    if isinstance(item, list) and len(item) > 3:
+                        if item[0] == "fn":
+                            name = str(item[3])
+                        elif item[0] == "email":
+                            email = str(item[3])
+            if "abuse" in roles and (email or name):
+                yield name, email
+            for got in walk(ent.get("entities")):
+                yield got
+
+    for name, email in walk(data.get("entities")):
+        out["abuse_name"], out["abuse_email"] = name, email
+        break
+    out["ok"] = True
+    return out
+
+
+USAGE_FLAGS = (
+    ("is_datacenter", "hosting / datacenter"),
+    ("is_vpn", "VPN"),
+    ("is_mobile", "mobile"),
+    ("is_proxy", "proxy"),
+    ("is_tor", "Tor exit"),
+)
+
+
+def _usage(ip):
+    """Hosting, VPN, mobile, proxy or Tor, from the source that reports it."""
+    out = {"ok": False, "error": "", "flags": [], "risk": None,
+           "source": "ipquery.io"}
+    try:
+        data = _get_json(IPQUERY.format(ip=urllib.parse.quote(ip)))
+    except LookupError as e:
+        out["error"] = str(e)
+        return out
+    risk = data.get("risk") if isinstance(data, dict) else None
+    if not isinstance(risk, dict) or not risk:
+        out["error"] = "the source sent no flags for this address"
+        return out
+    out["flags"] = [label for key, label in USAGE_FLAGS if risk.get(key) is True]
+    if isinstance(risk.get("risk_score"), (int, float)):
+        out["risk"] = risk["risk_score"]
+    out["ok"] = True
+    return out
+
+
+def _dnsbl(ip):
+    """Blocklist status, through domain_intel.py."""
+    if domain_intel is None:
+        return {"status": "unavailable", "ok": False, "data": {},
+                "error": "domain_intel.py not found next to this file"}
+    try:
+        return domain_intel.dnsbl_ip(ip)
+    except Exception as e:
+        return {"status": "unavailable", "ok": False, "data": {},
+                "error": "the blocklist check failed (%s)" % e}
+
+
+def _enrich(ip):
+    """Every extra check for one address. Each piece fails on its own."""
+    out = {"enriched": False, "ptr": "", "ptr_error": "", "netname": "",
+           "net_handle": "", "net_range": "", "net_error": "", "abuse_name": "",
+           "abuse_email": "", "usage": [], "usage_error": "",
+           "usage_source": "ipquery.io", "dnsbl": None}
+    if not ip:
+        return out
+    out["enriched"] = True
+
+    def safe(job):
+        try:
+            return job(ip)
+        except Exception as e:
+            return None, "check failed (%s)" % e
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        f_ptr = pool.submit(safe, _ptr_name)
+        f_rdap = pool.submit(safe, _rdap_net)
+        f_use = pool.submit(safe, _usage)
+        f_bl = pool.submit(safe, _dnsbl)
+
+        name, err = f_ptr.result()
+        out["ptr"], out["ptr_error"] = name or "", err or ""
+
+        rdap = f_rdap.result()
+        if isinstance(rdap, dict):
+            out["netname"] = rdap.get("name") or rdap.get("handle") or ""
+            out["net_handle"] = rdap.get("handle", "")
+            out["net_range"] = rdap.get("range", "")
+            out["abuse_name"] = rdap.get("abuse_name", "")
+            out["abuse_email"] = rdap.get("abuse_email", "")
+            if not rdap.get("ok"):
+                out["net_error"] = rdap.get("error") or "no answer"
+            elif not out["abuse_email"] and not out["abuse_name"]:
+                out["abuse_name"] = ""
+        else:
+            out["net_error"] = "check failed"
+
+        usage = f_use.result()
+        if isinstance(usage, dict):
+            if usage.get("ok"):
+                out["usage"] = usage.get("flags") or []
+            else:
+                out["usage_error"] = usage.get("error") or "no answer"
+        else:
+            out["usage_error"] = "check failed"
+
+        bl = f_bl.result()
+        out["dnsbl"] = bl if isinstance(bl, dict) else {
+            "status": "unavailable", "error": "check failed", "data": {}}
+    return out
+
+
+def _enrich_lines(r):
+    """The extra lines, each one straight from a real answer."""
+    lines = []
+    if not r.get("enriched"):
+        return lines
+    if r.get("ptr"):
+        lines.append("  rdns     : %s" % r["ptr"])
+    elif r.get("ptr_error"):
+        lines.append("  rdns     : unavailable (%s)" % r["ptr_error"])
+
+    if r.get("netname") or r.get("net_handle"):
+        name = r.get("netname") or r.get("net_handle")
+        span = r.get("net_range") or ""
+        if name == span:
+            lines.append("  netname  : no name published for this range  (%s)" % span)
+        else:
+            lines.append("  netname  : %s%s" % (name, "  (%s)" % span if span else ""))
+    elif r.get("net_error"):
+        lines.append("  netname  : unavailable (%s)" % r["net_error"])
+
+    if r.get("usage"):
+        lines.append("  usage    : %s  [%s]" % (", ".join(r["usage"]),
+                                               r.get("usage_source") or "source"))
+    elif r.get("usage_error"):
+        lines.append("  usage    : unavailable (%s)" % r["usage_error"])
+    else:
+        lines.append("  usage    : no hosting, VPN, mobile, proxy or Tor flag is set  [%s]"
+                     % (r.get("usage_source") or "source"))
+
+    if r.get("abuse_email"):
+        who = r.get("abuse_name") or ""
+        if who.strip().lower() in ("abuse", "abuse contact", "abuse-c", ""):
+            who = ""
+        lines.append("  abuse    : %s%s" % (r["abuse_email"],
+                                            " (%s)" % who if who else ""))
+    elif r.get("netname"):
+        lines.append("  abuse    : not published in the registry record")
+
+    bl = r.get("dnsbl") or {}
+    data = bl.get("data") or {}
+    if bl.get("status") != "ok":
+        lines.append("  dnsbl    : unavailable (%s)" % (bl.get("error") or "no answer"))
+        return lines
+    listed = data.get("listed") or []
+    skipped = data.get("unavailable") or []
+    answered = data.get("answered", 0)
+    if listed:
+        lines.append("  dnsbl    : LISTED on %d of the %d lists that answered"
+                     % (len(listed), answered))
+        for item in listed[:6]:
+            lines.append("             %s: %s" % (item["zone"], item["detail"]))
+    elif answered == 1:
+        lines.append("  dnsbl    : not listed on the only list that answered")
+    elif answered:
+        lines.append("  dnsbl    : not listed on the %d lists that answered" % answered)
+    else:
+        lines.append("  dnsbl    : unavailable (no list answered from this machine)")
+    for item in skipped[:6]:
+        lines.append("             %s: unavailable (%s)"
+                     % (item["zone"], (item["detail"] or "no answer").split("; ")[0]))
+    return lines
+
+
 def _empty(status, query, error="", kind="ip"):
     return {"ok": status == "ok", "status": status, "query": query,
             "kind": kind, "error": error, "ip": "", "hostname": "",
             "city": "", "region": "", "country": "", "country_flag": "",
             "postal": "", "timezone": "", "lat": None, "lon": None,
             "loc": "", "org": "", "asn": "", "maps_url": "", "source": "",
-            "cached": False}
+            "cached": False, "enriched": False, "ptr": "", "ptr_error": "",
+            "netname": "",
+            "net_handle": "", "net_range": "", "net_error": "",
+            "abuse_name": "", "abuse_email": "", "usage": [],
+            "usage_error": "", "usage_source": "ipquery.io", "dnsbl": None}
 
 
 def resolve(query):
@@ -147,21 +387,26 @@ def lookup(query):
             return _empty("invalid", q, "private address, nothing public to look up", kind)
 
     proxy = (os.environ.get("IPINFO_PROXY") or "").strip() or PROXY_DEFAULT
-    extra = {}
+    headers = {}
     if proxy:
         url = "%s?q=%s" % (proxy.rstrip("/"), urllib.parse.quote(ip))
-        key = (os.environ.get("IPINFO_PROXY_KEY") or "").strip()
-        if key:
-            extra["x-app-key"] = key
+        app_key = (os.environ.get("IPINFO_PROXY_KEY") or "").strip()
+        if app_key:
+            headers["x-app-key"] = app_key
     else:
         url = API_ME if not ip else API_FREE.format(q=urllib.parse.quote(ip))
+    enriched = _enrich(ip)
     try:
-        data = _get_json(url, extra)
+        data = _get_json(url, headers)
     except LookupError as e:
-        return _empty("unavailable", q, str(e), kind)
+        out = _empty("unavailable", q, str(e), kind)
+        out.update(enriched)
+        return out
 
     if not isinstance(data, dict) or not data.get("ip"):
-        return _empty("unavailable", q, "source returned no data", kind)
+        out = _empty("unavailable", q, "source returned no data", kind)
+        out.update(enriched)
+        return out
 
     out = _empty("ok", q, "", kind)
     out["ip"] = str(data.get("ip", ""))
@@ -188,6 +433,9 @@ def lookup(query):
         out["source"] = str(data.get("source", "") or "Worker") + " via Worker"
     else:
         out["source"] = "ipinfo.io" + (" (token)" if _token() else " (free, no token)")
+    if not ip and out["ip"]:                    # "this machine": the address came back just now
+        enriched = _enrich(out["ip"])
+    out.update(enriched)
     _cache[key] = dict(out)
     return out
 
@@ -197,7 +445,9 @@ def as_text(r):
     if r["status"] == "invalid":
         return "%s -> not a public address (%s)" % (r["query"] or "this machine", r["error"])
     if not r["ok"]:
-        return "%s -> unavailable (%s)" % (r["query"] or "this machine", r["error"])
+        lines = ["%s -> unavailable (%s)" % (r["query"] or "this machine", r["error"])]
+        lines.extend(_enrich_lines(r))
+        return "\n".join(lines)
     lines = []
     head = r["query"] or "this machine"
     lines.append("%s  ->  %s" % (head, r["ip"]))
@@ -216,6 +466,7 @@ def as_text(r):
     if r["loc"]:
         lines.append("  coords   : %s" % r["loc"])
     lines.append("  source   : %s" % r["source"])
+    lines.extend(_enrich_lines(r))
     return "\n".join(lines)
 
 
