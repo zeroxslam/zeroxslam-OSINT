@@ -362,7 +362,74 @@ NAME_SEARCH_DELAY = 5.0          # seconds between platform queries
 NAME_REQUEST_TIMEOUT = 25
 NAME_VERIFY_TIMEOUT = 12
 NAME_LIMIT_DEFAULT = 15          # accounts per platform
-NAME_MAX_LIMIT = 30
+NAME_MAX_LIMIT = 50
+NAME_PLATFORM_QUERY_BUDGET = 36  # engine queries per platform: every spelling and shape
+NAME_PAGES_PER_SHAPE = 3         # page 1, plus two more on the three best shapes
+NAME_DIRECT_MAX = 8              # handles read one by one on the platform's own page
+
+# ---- optional proxy pool for the engine queries -----------------------
+# Off unless a pool is loaded: an empty pool leaves every request exactly as
+# it was. When it is on, each engine query takes the next live proxy from the
+# pool, and a proxy that fails is dropped instead of being retried.
+NAME_PROXY_POOL = []
+NAME_PROXY_ENABLED = False
+NAME_PROXY_ENV = "OSINT_PROXY_POOL"
+_name_proxy_lock = threading.Lock()
+_name_proxy_next = [0]
+_name_proxy_dead = set()
+_name_proxy_current = None        # the proxy the query in flight is using
+
+
+def name_set_proxy_pool(text):
+    """Load a proxy pool from a comma, semicolon or newline separated list."""
+    global NAME_PROXY_POOL, NAME_PROXY_ENABLED
+    parts = [p.strip() for p in re.split(r"[,;\n]+", text or "") if p.strip()]
+    NAME_PROXY_POOL = parts
+    NAME_PROXY_ENABLED = bool(parts)
+    _name_proxy_dead.clear()
+    _name_proxy_next[0] = 0
+    return len(parts)
+
+
+def name_pool_proxy():
+    """The next live proxy in the pool, or None when the pool is off or spent."""
+    if not NAME_PROXY_ENABLED:
+        return None
+    with _name_proxy_lock:
+        for _ in range(len(NAME_PROXY_POOL)):
+            proxy = NAME_PROXY_POOL[_name_proxy_next[0] % len(NAME_PROXY_POOL)]
+            _name_proxy_next[0] += 1
+            if proxy not in _name_proxy_dead:
+                return proxy
+    return None
+
+
+def name_drop_proxy(proxy):
+    """A proxy that failed is taken out of the pool, never retried forever."""
+    if proxy:
+        _name_proxy_dead.add(proxy)
+
+
+def name_effective_proxy():
+    """Exactly one proxy for a request, never both.
+
+    The pool and the single Settings proxy are alternatives, not layers:
+    with a pool loaded the pool decides (and a spent pool means a direct
+    connection, never the Settings proxy); with no pool the Settings proxy
+    works on its own, exactly as it did before the pool existed.
+    """
+    if NAME_PROXY_ENABLED:
+        return _name_proxy_current          # None means direct: no fallback
+    return NAME_PROXY
+
+
+def name_pool_state():
+    return {"pool": len(NAME_PROXY_POOL), "dead": len(_name_proxy_dead),
+            "enabled": NAME_PROXY_ENABLED}
+
+
+if os.environ.get(NAME_PROXY_ENV):
+    name_set_proxy_pool(os.environ[NAME_PROXY_ENV])
 NAME_USER_AGENT = ("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
                    "(KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36")
 
@@ -625,7 +692,20 @@ def name_latin_forms(word):
     forms = [base]
     if first_alt and first_alt != base:
         forms.append(first_alt)
-    return forms
+
+    # The first alef is written a, e or i by different people, and the y that
+    # follows it is written y or i: the same name comes out iyad, eyad, ayad,
+    # eiad. The usual spelling stays first, so nothing that already worked moves.
+    if word[0] in ("\u0627", "\u0623", "\u0625", "\u0622") and len(word) > 1:
+        rest = "".join(AR_LETTERS.get(c, [""])[0] for c in word[1:])
+        for vowel in ("e", "a", "i"):
+            candidate = vowel + rest
+            if candidate not in forms:
+                forms.append(candidate)
+            swapped = candidate.replace("y", "i", 1)
+            if swapped != candidate and swapped not in forms:
+                forms.append(swapped)
+    return forms[:4]
 
 
 def name_candidates(display_name, limit=NAME_CAND_DEFAULT):
@@ -828,8 +908,10 @@ def name_check_candidate(candidate, sites, stop_event=None, threads=DEFAULT_THRE
 # which source ignored it.
 # =====================================================================
 
-NAME_SOURCES = ("duckduckgo", "brave", "mojeek", "bing")
-NAME_SOURCE_LABEL = {"duckduckgo": "DuckDuckGo", "brave": "Brave", "mojeek": "Mojeek", "bing": "Bing"}
+NAME_SOURCES = ("duckduckgo", "yahoo", "brave", "mojeek", "bing", "yandex", "startpage")
+NAME_SOURCE_LABEL = {"duckduckgo": "DuckDuckGo", "yahoo": "Yahoo", "brave": "Brave",
+                     "mojeek": "Mojeek", "bing": "Bing", "yandex": "Yandex",
+                     "startpage": "Startpage"}
 NAME_SOURCE_DELAY = 1.5                  # seconds between two sources, same platform
 NAME_DDG_URL = "https://html.duckduckgo.com/html/"
 NAME_DDG_LITE = "https://lite.duckduckgo.com/lite/"
@@ -912,9 +994,18 @@ def name_ddg_parse(body):
     return items
 
 
-def name_ddg_search(query, timeout=NAME_REQUEST_TIMEOUT):
-    """One DuckDuckGo query. Raises NameBlocked when it refuses."""
+def name_ddg_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
+    """One DuckDuckGo query. Raises NameBlocked when it refuses.
+
+    page 0 is the first page; each further page asks for the next 30 results.
+    """
     params = {"q": query, "kl": "wt-wt"}
+    if page:
+        params["s"] = str(30 * page)
+        params["dc"] = str(30 * page + 1)
+        params["v"] = "l"
+        params["o"] = "json"
+        params["api"] = "d.js"
     status, final, body = name_http_get(NAME_DDG_URL + "?" + urllib.parse.urlencode(params),
                                         timeout=timeout)
     if not name_ddg_blocked(status, body):
@@ -967,8 +1058,11 @@ def name_mojeek_parse(body):
     return items
 
 
-def name_mojeek_search(query, timeout=NAME_REQUEST_TIMEOUT):
-    status, final, body = name_http_get(NAME_MOJEK_URL + urllib.parse.quote(query), timeout=timeout)
+def name_mojeek_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
+    url = NAME_MOJEK_URL + urllib.parse.quote(query)
+    if page:
+        url += "&s=" + str(10 * page)
+    status, final, body = name_http_get(url, timeout=timeout)
     if name_mojeek_blocked(status, body):
         raise NameBlocked("Mojeek answered HTTP %s with a block page" % status)
     return name_mojeek_parse(body)
@@ -1013,24 +1107,187 @@ def name_brave_parse(body):
     return items
 
 
-def name_brave_search(query, timeout=NAME_REQUEST_TIMEOUT):
-    status, final, body = name_http_get(NAME_BRAVE_URL + urllib.parse.quote(query), timeout=timeout)
+def name_brave_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
+    url = NAME_BRAVE_URL + urllib.parse.quote(query)
+    if page:
+        url += "&offset=" + str(page + 1)
+    status, final, body = name_http_get(url, timeout=timeout)
     if name_brave_blocked(status, body):
         raise NameBlocked("Brave answered HTTP %s with a block page" % status)
     return name_brave_parse(body)
 
 
-def name_source_search(source, platform, name, query=None):
-    """Run one query on one source. Raises NameBlocked on a refusal."""
+NAME_YAHOO_URL = "https://search.yahoo.com/search?p="
+NAME_YAHOO_PAGE_SIZE = 7                 # Yahoo shows 7 results a page and pages by 7
+NAME_YAHOO_ANOMALY = ("captcha", "too many requests", "access denied", "unusual traffic",
+                      "before you continue", "temporarily unavailable")
+
+
+def name_yahoo_blocked(status, body):
+    if status in (403, 418, 429):
+        return True
+    low = body.lower()
+    if any(marker in low for marker in NAME_YAHOO_ANOMALY):
+        return True
+    return len(body.strip()) < 400
+
+
+def name_yahoo_target(href):
+    """Yahoo links are direct now, but older pages wrap them as /RU=<url>/RK=."""
+    href = html.unescape(href or "").strip()
+    if href.startswith("//"):
+        href = "https:" + href
+    if "r.search.yahoo.com" in href or "/RU=" in href:
+        found = re.search(r"/RU=([^/]+)/", href)
+        if not found:
+            return ""
+        target = urllib.parse.unquote(found.group(1))
+        return target if target.startswith("http") else ""
+    return href if href.startswith("http") else ""
+
+
+def name_yahoo_parse(body):
+    """Read results out of a Yahoo answer.
+
+    Each result is a <div class="dd ... algo ..."> block whose first anchor
+    (inside <div class="compTitle">) carries the real address, with the
+    title in the block's <h3> and the snippet in <div class="compText">.
+    """
+    items, seen = [], set()
+    for block in re.split(r'<div class="dd [^"]*algo', body)[1:]:
+        anchor = re.search(r'class="compTitle[^"]*"[^>]*>\s*<a\b[^>]*href="([^"]+)"', block)
+        if not anchor:
+            anchor = re.search(r"<a\b[^>]*href=\"([^\"]+)\"", block)
+        url = name_yahoo_target(anchor.group(1)) if anchor else ""
+        if not url or name_host_of(url).endswith("yahoo.com"):
+            continue
+        title = ""
+        heading = re.search(r"<h3[^>]*>(.*?)</h3>", block, re.S)
+        if heading:
+            title = name_clean(heading.group(1))
+        snippet = ""
+        para = re.search(r'<div class="compText[^"]*"[^>]*>\s*<p[^>]*>(.*?)</p>', block, re.S)
+        if not para:
+            para = re.search(r"<p[^>]*>(.*?)</p>", block, re.S)
+        if para:
+            snippet = name_clean(para.group(1))
+        if url in seen:
+            continue
+        seen.add(url)
+        items.append({"title": title, "url": url, "snippet": snippet})
+    return items
+
+
+def name_yahoo_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
+    """One Yahoo query. Raises NameBlocked when it refuses."""
+    url = NAME_YAHOO_URL + urllib.parse.quote(query)
+    if page:
+        url += "&b=" + str(1 + NAME_YAHOO_PAGE_SIZE * page)      # Yahoo's own step is 7
+    status, final, body = name_http_get(url, timeout=timeout)
+    if name_yahoo_blocked(status, body):
+        raise NameBlocked("Yahoo answered HTTP %s with a block page" % status)
+    return name_yahoo_parse(body)
+
+
+NAME_YANDEX_URL = "https://yandex.com/search/?text="
+NAME_YANDEX_ANOMALY = ("captcha", "are you a robot", "confirm you are not a robot",
+                       "unusual traffic", "access denied", "showcaptcha")
+NAME_STARTPAGE_URL = "https://www.startpage.com/sp/search?query="
+NAME_STARTPAGE_ANOMALY = ("captcha", "making sure you're not a bot", "anubis",
+                          "too many requests", "access denied")
+
+
+def name_loose_blocked(status, body, markers):
+    """A refusal page from an engine whose layout changes: be generous."""
+    if status in (403, 418, 429):
+        return True
+    low = body.lower()
+    if any(marker in low for marker in markers):
+        return True
+    return len(body.strip()) < 400
+
+
+def name_loose_parse(body, block_hints):
+    """Results from an engine whose markup we do not want to depend on.
+
+    The blocks are found by class hints, then every external anchor inside a
+    block becomes a candidate. The caller keeps only the links that sit on the
+    platform it asked about and carry the searched name, so a stray navigation
+    link cannot become a result.
+    """
+    items, seen = [], set()
+    blocks = []
+    for hint in block_hints:
+        blocks.extend(re.split(r'<(?:li|div|article)\b[^>]*class="[^"]*%s[^"]*"' % hint, body)[1:])
+    for block in blocks:
+        anchor = re.search(r'<a\b[^>]*href="([^"]+)"', block)
+        if not anchor:
+            continue
+        url = html.unescape(anchor.group(1))
+        if url.startswith("//"):
+            url = "https:" + url
+        if "clck.yandex" in url or "/clck/" in url:
+            found = re.search(r"[?&]url=([^&]+)", url)
+            url = urllib.parse.unquote(found.group(1)) if found else ""
+        if not url.startswith("http"):
+            continue
+        host = name_host_of(url)
+        if not host or "yandex." in host or "startpage." in host or "searx" in host:
+            continue
+        if url in seen:
+            continue
+        seen.add(url)
+        title = ""
+        heading = re.search(r"<h[23][^>]*>(.*?)</h[23]>", block, re.S)
+        if heading:
+            title = name_clean(heading.group(1))
+        items.append({"title": title, "url": url, "snippet": ""})
+    return items
+
+
+def name_yandex_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
+    url = NAME_YANDEX_URL + urllib.parse.quote(query)
+    if page:
+        url += "&p=" + str(page)
+    status, final, body = name_http_get(url, timeout=timeout)
+    if name_loose_blocked(status, body, NAME_YANDEX_ANOMALY):
+        raise NameBlocked("Yandex answered HTTP %s with a block page" % status)
+    return name_loose_parse(body, ("serp-item", "OrganicTitle", "organic"))
+
+
+def name_startpage_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
+    url = NAME_STARTPAGE_URL + urllib.parse.quote(query)
+    if page:
+        url += "&page=" + str(page + 1)
+    status, final, body = name_http_get(url, timeout=timeout)
+    if name_loose_blocked(status, body, NAME_STARTPAGE_ANOMALY):
+        raise NameBlocked("Startpage answered HTTP %s with a block page" % status)
+    return name_loose_parse(body, ("w-gl__result", "result", "search-result"))
+
+
+def name_source_search(source, platform, name, query=None, page=0, proxy=None):
+    """Run one query on one source. Raises NameBlocked on a refusal.
+
+    `proxy` is the pool proxy this one query goes through; None keeps the
+    request on the direct connection (or on the single proxy from Settings).
+    """
+    global _name_proxy_current
+    _name_proxy_current = proxy
     if query is None:
         query = name_query_for(platform, name)
     if source == "duckduckgo":
-        return name_ddg_search(query)
+        return name_ddg_search(query, page=page)
+    if source == "yahoo":
+        return name_yahoo_search(query, page=page)
     if source == "brave":
-        return name_brave_search(query)
+        return name_brave_search(query, page=page)
     if source == "mojeek":
-        return name_mojeek_search(query)
-    return name_bing_search(query)
+        return name_mojeek_search(query, page=page)
+    if source == "yandex":
+        return name_yandex_search(query, page=page)
+    if source == "startpage":
+        return name_startpage_search(query, page=page)
+    return name_bing_search(query, page=page)
 
 
 # ---- spellings and query shapes worth asking for ---------------------
@@ -1058,44 +1315,96 @@ def name_arabic_spelling(display_name):
 
 
 def name_query_names(display_name):
-    """The spellings of this name worth searching for, most likely first."""
+    """The spellings of this name worth searching for, most likely first.
+
+    One spelling is not enough: the accented and unaccented forms of a Latin
+    name are different strings to a search engine, and an Arabic name has a
+    Latin spelling of its own that its owners actually use.
+    """
     out = []
 
     def add(value):
-        value = (value or "").strip()
+        value = " ".join((value or "").split())
         if value and value.lower() not in [o.lower() for o in out]:
             out.append(value)
 
     raw = (display_name or "").strip()
     add(raw)
+    if not name_has_arabic(raw):
+        # the same name without its accents: "Ellie Mîna" -> "Ellie Mina"
+        add("".join(ch for ch in unicodedata.normalize("NFKD", raw)
+                    if not unicodedata.combining(ch)))
+
     if name_has_arabic(raw):
         words = [w for w in re.split(r"[^\u0600-\u06FF]+", name_fold(raw)) if w]
-        latin = []
-        for word in words:
-            forms = name_latin_forms(word)
-            if not forms:
-                latin = []
-                break
-            latin.append(forms[0])
-        if latin:
-            add(" ".join(latin))
+        forms = [name_latin_forms(w) for w in words]
+        if forms and all(forms):
+            primary = [f[0] for f in forms]
+            add(" ".join(primary))
+            # the other ways people write the same name in Latin letters
+            for index, options in enumerate(forms):
+                for option in options[1:]:
+                    alternate = list(primary)
+                    alternate[index] = option
+                    add(" ".join(alternate))
         stripped = " ".join(w[2:] if w.startswith("\u0627\u0644") and len(w) > 3 else w
                             for w in raw.split())
         add(stripped)
     else:
         add(name_arabic_spelling(raw))
-    return out[:3]
+    return out[:5]
 
 
 def name_query_shapes(platform, spelling):
-    """The query shapes tried for one spelling on one platform."""
+    """The query shapes tried for one spelling on one platform, most useful first.
+
+    Each shape asks the engine a different question about the same name, and
+    they do not return the same accounts: the quoted form finds the name in a
+    page, intitle: finds it in the profile's title, and inurl: finds the handle
+    itself. Every shape is asked before the platform is called done.
+    """
     site = NAME_PLATFORMS[platform]["site"]
     word = NAME_PLATFORM_WORD.get(platform, platform)
     clean = spelling.replace('"', " ").strip()
-    return ['site:%s "%s"' % (site, clean),
-            'site:%s %s' % (site, clean),
-            'site:%s "%s" %s' % (site, clean, word)]
+    words = [w for w in clean.split() if w]
+    out = []
 
+    def add(query):
+        if query not in out:
+            out.append(query)
+
+    plain = "".join(ch for ch in unicodedata.normalize("NFKD", clean)
+                    if not unicodedata.combining(ch))
+    handleish = re.sub(r"[^A-Za-z0-9]", "", plain)
+
+    add('site:%s "%s"' % (site, clean))                    # the name, quoted
+    add('site:%s %s' % (site, clean))                      # the name, as typed
+    if len(words) >= 3:
+        # the middle name is often the part a profile actually shows
+        add('site:%s "%s"' % (site, " ".join(words[:2])))              # first middle
+        add('site:%s "%s"' % (site, " ".join(words[-2:])))             # middle last
+        add('site:%s "%s"' % (site, " ".join(words[1:])))              # middle last, all
+    if len(words) >= 2:
+        add('site:%s "%s"' % (site, " ".join(reversed(words))))     # "last first"
+        add('site:%s "%s" "%s"' % (site, words[0], " ".join(words[1:])))
+        add('site:%s intitle:"%s"' % (site, plain))         # name in the page title
+        if handleish:
+            add('site:%s inurl:%s' % (site, handleish))     # name inside the handle
+    add('site:%s "%s" %s' % (site, clean, word))            # the name plus the platform word
+    if len(words) >= 2:
+        # the same name written the way handles are written: a.hassan, a_hassan,
+        # ahassan - each quoted, so the engine still looks for the name itself
+        low = [w.lower() for w in plain.split()]
+        for joiner in (".", "_", ""):
+            add('site:%s "%s"' % (site, joiner.join(low)))
+            add('site:%s "%s"' % (site, joiner.join(reversed(low))))
+        # the surname on its own, and the initial-plus-surname form: these find
+        # pages that carry the full name but index only part of it. The name
+        # filter still has to see every word on the page, so nothing is let in
+        # that does not carry the whole name.
+        add('site:%s "%s"' % (site, words[-1]))
+        add('site:%s "%s %s"' % (site, words[0][0], words[-1]))
+    return out
 
 
 # =====================================================================
@@ -1543,8 +1852,11 @@ def name_direct_profile(platform, handle, timeout=NAME_VERIFY_TIMEOUT):
             return {"state": "found", "url": url, "name": og_fb.strip(),
                     "detail": og_fb[:60], "fatal": False}
         if status == 200 and (not og_fb or title_fb.strip().lower() in generic):
-            return {"state": "missing", "url": url,
-                    "detail": "generic Facebook shell, no profile title", "fatal": False}
+            # the logged-out shell is what a real page and a missing handle both
+            # answer with, so this is "cannot tell", never "no such profile"
+            return {"state": "unknown", "url": url,
+                    "detail": "facebook.com answers the logged-out shell with no profile title",
+                    "fatal": False}
         return {"state": "unknown", "url": url, "detail": "HTTP %d" % status, "fatal": False}
 
     if cfg["mode"] == "imginn":
@@ -1599,9 +1911,10 @@ def name_http_get(url, timeout=NAME_REQUEST_TIMEOUT,
         "Accept": accept,
         "Accept-Language": "en-US,en;q=0.9,ar;q=0.8",
     })
-    if NAME_PROXY:
+    proxy = name_effective_proxy()
+    if proxy:
         opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({"http": NAME_PROXY, "https": NAME_PROXY}))
+            urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
         with opener.open(req, timeout=timeout) as resp:
             return resp.status, resp.geturl(), resp.read().decode("utf-8", "replace")
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -1666,9 +1979,11 @@ def name_parse_html(body):
     return items
 
 
-def name_bing_search(query, timeout=NAME_REQUEST_TIMEOUT, count=30):
+def name_bing_search(query, timeout=NAME_REQUEST_TIMEOUT, count=30, page=0):
     """One Bing query. RSS first (clean to parse), HTML as a fallback."""
     params = {"q": query, "format": "rss", "count": str(count)}
+    if page:
+        params["first"] = str(1 + 10 * page)
     url = "https://www.bing.com/search?" + urllib.parse.urlencode(params)
     status, final, body = name_http_get(
         url, timeout=timeout, accept="application/rss+xml,application/xml;q=0.9,*/*;q=0.5")
@@ -1679,7 +1994,10 @@ def name_bing_search(query, timeout=NAME_REQUEST_TIMEOUT, count=30):
         return items
 
     time.sleep(2)
-    url = "https://www.bing.com/search?" + urllib.parse.urlencode({"q": query, "count": str(count)})
+    html_params = {"q": query, "count": str(count)}
+    if page:
+        html_params["first"] = str(1 + 10 * page)
+    url = "https://www.bing.com/search?" + urllib.parse.urlencode(html_params)
     status, final, body = name_http_get(url, timeout=timeout)
     if name_looks_blocked(status, body):
         raise NameBlocked("Bing answered HTTP %s with a block/challenge page" % status)
@@ -1726,6 +2044,9 @@ def name_handle_from_url(url, platform):
                 return "profile.php?id=" + qs["id"][0]
             return None
         if first == "people" and len(segs) >= 3:
+            # /people/Name/123456 is the same account as profile.php?id=123456
+            if segs[-1].isdigit():
+                return "profile.php?id=" + segs[-1]
             return urllib.parse.unquote(segs[1])
         if first in cfg["reserved"]:
             return None
@@ -1795,8 +2116,88 @@ def name_matches_query(name, *texts):
     return all(word in hay for word in wanted)
 
 
-def name_rows_for_platform(platform, items, limit, name=""):
-    """Pick the results that really are profile pages on this platform."""
+def name_word_forms(word):
+    """Every spelling of one name word worth accepting: as typed, and in the other script."""
+    forms = {word}
+    if name_has_arabic(word):
+        for form in (name_latin_forms(word) or []):
+            forms.add(form)
+        forms.add("".join(AR_ALEF.get(ch, ch) for ch in word))
+    else:
+        arabic = name_arabic_spelling(word)
+        if arabic:
+            forms.add(arabic)
+    return forms
+
+
+def name_carries_query(name, *texts):
+    """True only when every word of the searched name is on the page.
+
+    The words may be written in either script: a search for أحمد حسن accepts a
+    page that spells it "Ahmed Hassan", and the other way round. Every word
+    still has to be there - no partial match and no fuzzy allowance - and the
+    page has to carry the whole name, not a piece of it.
+    """
+    if name_matches_query(name, *texts):
+        return True
+    words = [w for w in re.split(r"[^0-9A-Za-z\u0600-\u06FF]+", name_fold(name or "")) if w]
+    if not words:
+        return True
+    hay = set()
+    for text in texts:
+        hay.update(w for w in re.split(r"[^0-9A-Za-z\u0600-\u06FF]+", name_fold(text or "")) if w)
+    return all(name_word_forms(word) & hay for word in words)
+
+
+def name_words_any_script(text):
+    """The words of a name as a set, with Arabic words also in Latin letters."""
+    out = set()
+    for word in re.split(r"[^0-9A-Za-z\u0600-\u06FF]+", name_fold(text or "")):
+        if not word:
+            continue
+        if name_has_arabic(word):
+            out.add("".join(AR_ALEF.get(ch, ch) for ch in word))
+            for form in (name_latin_forms(word) or []):
+                out.add(form)
+        else:
+            out.add(word)
+    return out
+
+
+def name_display_matches(searched, shown):
+    """Does the profile's own name carry the searched name?
+
+    True or False when the page shows a name, None when it shows none: a route
+    that cannot print a name can neither confirm nor deny it, and is never
+    reported as a match on the strength of its handle alone.
+    """
+    if not (shown or "").strip():
+        return None
+    wanted = name_words_any_script(searched)
+    got = name_words_any_script(shown)
+    if not wanted or not got:
+        return None
+    return wanted <= got
+
+
+def name_dedupe_key(platform, row):
+    """One key per real account, so two spellings cannot list it twice."""
+    handle = str(row.get("handle") or "").strip().lower().rstrip(".")
+    if platform == "facebook":
+        url = str(row.get("url") or "")
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        if query.get("id"):
+            return "id:" + query["id"][0]
+    return handle
+
+
+def name_rows_for_platform(platform, items, limit, name="", rejected=None):
+    """Pick the results that really are profile pages on this platform.
+
+    A result that sits on the platform but does not carry the searched name is
+    not reported; when `rejected` is a list it is collected there, so the
+    caller can say how many pages were looked at and thrown out.
+    """
     cfg = NAME_PLATFORMS[platform]
     found, seen = [], set()
     for item in items:
@@ -1809,7 +2210,9 @@ def name_rows_for_platform(platform, items, limit, name=""):
             if not handle:
                 continue
             url = cfg["url"].format(handle=handle)
-        if not name_matches_query(name, item.get("title", ""), item.get("snippet", ""), handle):
+        if not name_carries_query(name, item.get("title", ""), item.get("snippet", ""), handle):
+            if rejected is not None:
+                rejected.append({"platform": platform, "handle": handle, "url": url})
             continue
         key = handle.lower()
         if key in seen:
@@ -2783,6 +3186,7 @@ class App(ctk.CTk):
         self.name_platform_rows = {}
         self.name_handle_rows = {}
         self.name_results = []
+        self.name_platform_stats = {}
         self.name_notes = {}
         self.name_ignored = []
         self._build_name_site_rows()
@@ -2799,6 +3203,34 @@ class App(ctk.CTk):
         if w:
             w["status"].configure(text=text, fg=color)
             w["link"].configure(text=note, fg=color if note else ACCENT)
+
+    @staticmethod
+    def _name_counts_text(stats):
+        """What one platform's row stands on: asked, checked, matched, dropped."""
+        if not stats:
+            return ""
+        parts = []
+        if stats.get("queries"):
+            parts.append("%d quer%s" % (stats["queries"],
+                                        "y" if stats["queries"] == 1 else "ies"))
+        if stats.get("results"):
+            parts.append("%d result(s)" % stats["results"])
+        if stats.get("checked"):
+            parts.append("%d handle(s) checked" % stats["checked"])
+        if stats.get("matched"):
+            parts.append("%d carried the name" % stats["matched"])
+        if stats.get("name_missed"):
+            parts.append("%d rejected on the name" % stats["name_missed"])
+        if stats.get("direct"):
+            parts.append("%d read on the site" % stats["direct"])
+        if stats.get("dropped"):
+            parts.append("%d dead link(s) dropped" % stats["dropped"])
+        if stats.get("proxy_queries"):
+            parts.append("%d quer%s via proxy, %d proxy(ies) dropped"
+                         % (stats["proxy_queries"],
+                            "y" if stats["proxy_queries"] == 1 else "ies",
+                            stats.get("proxy_dead", 0)))
+        return ", ".join(parts)
 
     @staticmethod
     def _name_check_word(text):
@@ -2881,21 +3313,21 @@ class App(ctk.CTk):
                     waited += 0.2
 
             self.name_q.put(("searching", (platform, index, total)))
-            rows, source, state, detail = self._name_platform_search(
+            rows, source, state, detail, stats = self._name_platform_search(
                 platform, name, limit, verify, candidates)
             if state == "stopped":
                 self.name_q.put(("stopped", None))
                 return
             if state == "accounts":
-                self.name_q.put(("accounts", (platform, rows, source)))
+                self.name_q.put(("accounts", (platform, rows, source, stats)))
             elif state == "no_profile":
-                self.name_q.put(("no_profile", (platform, detail)))
+                self.name_q.put(("no_profile", (platform, detail, stats)))
             elif state == "ignored":
-                self.name_q.put(("ignored", (platform, detail)))
+                self.name_q.put(("ignored", (platform, detail, stats)))
             elif state == "unknown":
-                self.name_q.put(("unknown", (platform, detail)))
+                self.name_q.put(("unknown", (platform, detail, stats)))
             else:
-                self.name_q.put(("blocked", (platform, detail)))
+                self.name_q.put(("blocked", (platform, detail, stats)))
 
         # merged pass: the display name, run as usernames on the 481 sites
         if self.name_stop.is_set():
@@ -2928,11 +3360,13 @@ class App(ctk.CTk):
             platform, position, count = data
             self.status_lbl.configure(text=f"Checking links: {platform} {position}/{count}")
         elif kind == "accounts":
-            platform, rows, source = data
+            platform, rows, source, stats = data
+            self.name_platform_stats[platform] = stats
             for account in rows:
                 account["engine"] = account.get("engine") or source
                 self._name_add_account(platform, account)
-            self._name_state(platform, "Found %d" % len(rows), GREEN, "via %s" % source)
+            self._name_state(platform, "Found %d" % len(rows), GREEN,
+                             "via %s  |  %d checked" % (source, stats.get("checked") or len(rows)))
         elif kind == "check":
             platform, handle, text = data
             word, color = self._name_check_word(text)
@@ -2948,10 +3382,11 @@ class App(ctk.CTk):
             self.status_lbl.configure(
                 text="Direct check: %s @%s (%d/%d)" % (platform, handle, position, total))
         elif kind == "unknown":
-            platform, detail = data
+            platform, detail, stats = data
+            self.name_platform_stats[platform] = stats
             self.name_notes[platform] = detail
-            self._name_state(platform, "Can't check directly", MUTED,
-                             "%s: %s" % (platform, detail))
+            self._name_state(platform, "Can't confirm", MUTED,
+                             "%d checked, none confirmed: %s" % (stats.get("checked") or 0, detail))
         elif kind == "drop":
             platform, handle, check = data
             self.name_notes[platform] = "dropped a link that does not resolve (%s)" % check
@@ -2966,20 +3401,24 @@ class App(ctk.CTk):
             self.name_results = [r for r in self.name_results
                                  if not (r["platform"] == platform and r["handle"] == handle)]
         elif kind == "no_profile":
-            platform, detail = data
+            platform, detail, stats = data
+            self.name_platform_stats[platform] = stats
             self.name_notes[platform] = detail
-            self._name_state(platform, "Not found", MUTED, detail)
+            self._name_state(platform, "Not found", MUTED,
+                             "%d checked: %s" % (stats.get("checked") or 0, detail))
         elif kind == "no_answer":
             self.name_notes[data] = "the engine returned nothing for this query"
             self._name_state(data, "No answer", MUTED, "the engine returned nothing for this query")
         elif kind == "ignored":
-            platform, detail = data
+            platform, detail, stats = data
+            self.name_platform_stats[platform] = stats
             self.name_ignored.append(platform)
             self.name_notes[platform] = detail
             self._name_state(platform, "Not searched", AMBER,
                              "no source honoured the site: filter")
         elif kind == "blocked":
-            platform, detail = data
+            platform, detail, stats = data
+            self.name_platform_stats[platform] = stats
             self.name_ignored.append(platform)
             self.name_notes[platform] = detail
             self._name_state(platform, "Not searched", AMBER,
@@ -3020,6 +3459,10 @@ class App(ctk.CTk):
                      "(see the rows)")
             return
         parts = ["Stopped" if stopped else "Done", f"{found} accounts found"]
+        checked = sum(int(st.get("checked") or 0)
+                      for st in getattr(self, "name_platform_stats", {}).values())
+        if checked:
+            parts.append("%d handles checked" % checked)
         if self.name_site_results:
             parts.append(f"{len(self.name_site_results)} on the 481 sites")
         if self.name_cand_stats:
@@ -3048,6 +3491,11 @@ class App(ctk.CTk):
         for row in self.name_site_results:
             lines.append("\t".join([row["site"], "", row["username"], row["url"],
                                     "found by the 481-site check", row["source"]]))
+        for platform, stats in getattr(self, "name_platform_stats", {}).items():
+            counts = self._name_counts_text(stats)
+            if counts:
+                lines.append("%s\t--\t--\t--\tCOUNTS: %s"
+                             % (dict(NAME_ORDER).get(platform, platform), counts))
         for platform, note in self.name_notes.items():
             lines.append("%s\t--\t--\t--\t%s" % (dict(NAME_ORDER).get(platform, platform), note))
         return "\n".join(lines)
@@ -3064,6 +3512,9 @@ class App(ctk.CTk):
             return
         try:
             with open(path, "w", encoding="utf-8") as fh:
+                # the name search had no date anywhere: a run could not be told
+                # apart from the one before it once it was saved
+                fh.write("# searched %s\n" % datetime.now().strftime("%Y-%m-%d %H:%M"))
                 fh.write(self._name_text() + "\n")
         except OSError as exc:
             messagebox.showerror(APP_NAME, f"Could not save:\n{exc}")
@@ -3214,193 +3665,256 @@ class App(ctk.CTk):
     def _name_platform_search(self, platform, name, limit, verify, candidates):
         """Ask every source, with every spelling and query shape, then keep the hits that resolve.
 
-        Returns (rows, source_label, state, detail) where state is one of
-        accounts / no_profile / ignored / refused / stopped.
+        Returns (rows, source_label, state, detail, stats) where state is one of
+        accounts / no_profile / ignored / refused / unknown / stopped, and stats
+        counts what was asked and what came back, so the row can say how many
+        accounts were found and how many pages were actually checked.
         """
         site = NAME_PLATFORMS[platform]["site"]
         spellings = name_query_names(name)
         rows, seen = [], set()
         answered, ignored = [], []
         source_used = []
+        handles_seen, named_seen = set(), set()
+        stats = {"queries": 0, "answers": 0, "refused": 0, "results": 0,
+                 "on_site": 0, "handles": 0, "matched": 0, "name_missed": 0,
+                 "direct": 0, "direct_missing": 0, "dropped": 0, "found": 0,
+                 "spellings": len(spellings)}
+        last_query = [0.0]
 
+        def stopping():
+            return self.name_stop.is_set()
+
+        def pause():
+            """Space engine queries out; Stop interrupts the wait."""
+            wait = NAME_SOURCE_DELAY - (time.time() - last_query[0])
+            last_query[0] = time.time()
+            while wait > 0:
+                if stopping():
+                    return
+                time.sleep(min(0.1, wait))
+                wait -= 0.1
+
+        # ---- every spelling, every query shape, every source, more than one page
         for spelling in spellings:
-            if self.name_stop.is_set():
-                return [], "", "stopped", ""
-            for query in name_query_shapes(platform, spelling):
-                if self.name_stop.is_set():
-                    return [], "", "stopped", ""
+            for shape_index, query in enumerate(name_query_shapes(platform, spelling)):
+                if stopping():
+                    return [], "", "stopped", "", stats
+                if stats["queries"] >= NAME_PLATFORM_QUERY_BUDGET or len(rows) >= limit:
+                    break
+                pages = NAME_PAGES_PER_SHAPE if shape_index < 3 else 1
                 for source in NAME_SOURCES:
                     if source in self.name_dead_sources:
                         continue                  # it refused earlier in this run
                     label = NAME_SOURCE_LABEL[source]
-                    if self.name_last_source and self.name_last_answered:
-                        waited = 0.0
-                        while waited < NAME_SOURCE_DELAY:
-                            if self.name_stop.is_set():
-                                return [], "", "stopped", ""
-                            time.sleep(0.2)
-                            waited += 0.2
-                    self.name_last_source = source
-                    self.name_last_answered = True
-                    try:
-                        items = name_source_search(source, platform, name, query=query)
-                    except NameBlocked as exc:
-                        self.name_last_answered = False
-                        self.name_dead_sources.add(source)
-                        self.name_refusals.append("%s refused: %s" % (label, exc))
-                        continue
-                    except Exception as exc:
-                        self.name_last_answered = False
-                        self.name_refusals.append("%s failed: %s" % (label, type(exc).__name__))
-                        continue
-                    if not items:
+                    for page in range(pages):
+                        if stopping():
+                            return [], "", "stopped", "", stats
+                        if stats["queries"] >= NAME_PLATFORM_QUERY_BUDGET or len(rows) >= limit:
+                            break
+                        pause()
+                        stats["queries"] += 1
+                        proxy = name_pool_proxy()
+                        if proxy:
+                            stats["proxy_queries"] = stats.get("proxy_queries", 0) + 1
+                        try:
+                            items = name_source_search(source, platform, name,
+                                                       query=query, page=page, proxy=proxy)
+                        except NameBlocked as exc:
+                            stats["refused"] += 1
+                            if proxy:
+                                name_drop_proxy(proxy)
+                                stats["proxy_dead"] = stats.get("proxy_dead", 0) + 1
+                                continue        # the engine may answer on another exit
+                            self.name_dead_sources.add(source)
+                            self.name_refusals.append("%s refused: %s" % (label, exc))
+                            break
+                        except Exception as exc:
+                            stats["refused"] += 1
+                            if proxy:
+                                name_drop_proxy(proxy)
+                                stats["proxy_dead"] = stats.get("proxy_dead", 0) + 1
+                                continue        # a dead proxy is not a dead engine
+                            self.name_refusals.append("%s failed: %s" % (label, type(exc).__name__))
+                            break
+                        if not items:
+                            if page == 0 and label not in answered:
+                                answered.append(label)
+                            break                     # nothing to page through
+                        stats["answers"] += 1
+                        stats["results"] += len(items)
+
+                        # did this source honour the site: filter? a degraded answer
+                        # repeats the same generic page and none of it is on the site
+                        signature = tuple(sorted(item["url"] for item in items)[:5])
+                        repeated = [other for other, seen_sig in self.name_signatures.get(source, {}).items()
+                                    if seen_sig == signature]
+                        self.name_signatures.setdefault(source, {})[query] = signature
+                        on_site = [item for item in items
+                                   if name_on_platform(item["url"], NAME_PLATFORMS[platform])]
+                        if not on_site:
+                            note = ("%s answered %d result(s), none from %s%s"
+                                    % (label, len(items), site,
+                                       " (same page as %s)" % repeated[0] if repeated else ""))
+                            if note not in ignored:
+                                ignored.append(note)
+                            continue
+                        stats["on_site"] += len(on_site)
                         if label not in answered:
                             answered.append(label)
-                        continue
+                        if label not in source_used:
+                            source_used.append(label)
 
-                    # did this source honour the site: filter? a degraded answer
-                    # repeats the same generic page and none of it is on the site
-                    signature = tuple(sorted(item["url"] for item in items)[:5])
-                    repeated = [other for other, seen_sig in self.name_signatures.get(source, {}).items()
-                                if seen_sig == signature]
-                    self.name_signatures.setdefault(source, {})[query] = signature
-                    on_site = [item for item in items
-                               if name_on_platform(item["url"], NAME_PLATFORMS[platform])]
-                    if not on_site:
-                        note = ("%s answered %d result(s), none from %s%s"
-                                % (label, len(items), site,
-                                   " (same page as %s)" % repeated[0] if repeated else ""))
-                        if note not in ignored:
-                            ignored.append(note)
-                        continue
-
-                    if label not in answered:
-                        answered.append(label)
-                    if label not in source_used:
-                        source_used.append(label)
-                    for found in name_rows_for_platform(platform, items, limit, name):
-                        key = found["handle"].lower()
-                        if key in seen:
-                            continue
-                        seen.add(key)
-                        rows.append(found)
+                        rejected = []
+                        for found in name_rows_for_platform(platform, items, limit, name,
+                                                            rejected=rejected):
+                            key = name_dedupe_key(platform, found)
+                            handles_seen.add(key)
+                            named_seen.add(key)
+                            if key in seen:
+                                continue
+                            seen.add(key)
+                            rows.append(found)
+                            if len(rows) >= limit:
+                                break
+                        for missed in rejected:
+                            handles_seen.add(name_dedupe_key(platform, missed))
+                        stats["handles"] = len(handles_seen)
+                        stats["matched"] = len(named_seen)
+                        stats["name_missed"] = len(handles_seen - named_seen)
                         if len(rows) >= limit:
                             break
-                    if len(rows) >= limit:
-                        break
-                if rows:
-                    break                         # this spelling already produced hits
-                if len(rows) >= limit:
+                if stats["queries"] >= NAME_PLATFORM_QUERY_BUDGET or len(rows) >= limit:
                     break
-            if len(rows) >= limit:
-                break
 
         if rows and verify:
             kept = []
             for position, row in enumerate(rows, start=1):
-                if self.name_stop.is_set():
-                    return [], "", "stopped", ""
+                if stopping():
+                    return [], "", "stopped", "", stats
                 self.name_q.put(("checking", (platform, position, len(rows))))
                 check = name_verify_link(row["url"], platform)
                 self.name_q.put(("check", (platform, row["handle"], check)))
                 row["check"] = check
                 if check.startswith("dead"):
+                    stats["dropped"] += 1
                     self.name_q.put(("drop", (platform, row["handle"], check)))
                     continue
                 kept.append(row)
             rows = kept
+        stats["found"] = len(rows)
+        stats["checked"] = len(handles_seen)
 
-        if rows:
-            return rows, " + ".join(source_used), "accounts", ""
-        if answered:
-            return [], "", "no_profile", "searched with " + ", ".join(answered) +                 ": no profile page for this name"
-
-        # ---- last resort: no source actually searched this platform (all refused,
-        #      or answered with pages that were not on it), so read the platform's page
+        # ---- the platform's own pages, one handle at a time
+        # This runs whenever the search left room, not only when every source
+        # refused: these are the rows read from the platform itself, and an
+        # engine that answered with two results has not finished the platform.
         direct_rows, direct_missing, direct_unknown = [], 0, []
+        direct_keys = set()
         archive_checked, archive_note = 0, ""
-        handles = name_candidates(name, candidates)
-        for position, handle in enumerate(handles, start=1):
-            if self.name_stop.is_set():
-                return [], "", "stopped", ""
-            if len(direct_rows) >= limit:
-                break
-            self.name_q.put(("direct", (platform, handle, position, len(handles))))
+        if len(rows) < limit:
+            handles = name_candidates(name, candidates)[:NAME_DIRECT_MAX]
 
-            # a live read first, when the platform has a route that answers
-            if platform == "facebook":
-                page = name_facebook_plugin(handle)
-                if page["state"] == "found":
-                    direct_rows.append({
-                        "platform": platform,
-                        "name": page.get("name") or handle,
-                        "handle": handle, "url": page["url"],
-                        "check": "OK",
-                        "engine": "live Facebook page via the public page plugin",
-                        "name_match": name_shares_words(name, page.get("name"))})
-                    continue
+            def keep(entry, shown_name):
+                """Keep a page only when its own name carries the searched name."""
+                shared = name_display_matches(name, shown_name)
+                if shared is False:
+                    stats["name_missed"] += 1
+                    return False
+                entry["name_match"] = shared
+                direct_rows.append(entry)
+                return True
 
-            if platform == "instagram":
-                live = name_dumpor_profile(handle)
-                if live["state"] == "found":
-                    extra = ("  |  %s followers" % live["followers"]) if live.get("followers") else ""
-                    direct_rows.append({
-                        "platform": platform,
-                        "name": live.get("name") or handle,
-                        "handle": handle, "url": live["url"],
-                        "check": "OK",
-                        "engine": "live Instagram profile via dumpor mirror%s" % extra,
-                        "name_match": name_shares_words(name, live.get("name"))})
-                    continue
-                # a second mirror, because dumpor misses some real accounts
-                mirror = name_igview_profile(handle)
-                if mirror["state"] == "found":
-                    extra = ("  |  %s followers" % mirror["followers"])                         if mirror.get("followers") else ""
-                    direct_rows.append({
-                        "platform": platform,
-                        "name": handle,
-                        "handle": handle, "url": mirror["url"],
-                        "check": "OK",
-                        "engine": "live Instagram via insta-stories-viewer, "
-                                  "no name shown%s" % extra,
-                        "name_match": None})
-                    continue
+            for position, handle in enumerate(handles, start=1):
+                if stopping():
+                    return [], "", "stopped", "", stats
+                if len(rows) + len(direct_rows) >= limit:
+                    break
+                self.name_q.put(("direct", (platform, handle, position, len(handles))))
+                stats["direct"] += 1
+                direct_keys.add(handle.lower())
 
-            # archived copy next: it answers when the live routes do not, and
-            # every row it produces says snapshot
-            if platform in NAME_ARCHIVE and archive_checked < NAME_ARCHIVE_MAX:
-                archive_checked += 1
-                archived = name_archive_profile(platform, handle)
-                if archived["state"] == "found":
-                    extra = (" (%s)" % archived["followers"]) if archived.get("followers") else ""
-                    direct_rows.append({
-                        "platform": platform,
-                        "name": archived.get("name") or handle,
-                        "handle": handle, "url": archived["url"],
-                        "check": "OK",
-                        "engine": "Wayback archive, captured %s%s - not a live check"
-                                  % (archived.get("captured", "?"), extra),
-                        "name_match": name_shares_words(name, archived.get("name"))})
-                    continue
-                if archived["state"] in ("unknown", "archived") and archived.get("detail"):
-                    archive_note = archived["detail"]
+                # a live read first, when the platform has a route that answers
+                if platform == "facebook":
+                    page = name_facebook_plugin(handle)
+                    if page["state"] == "found" and keep({
+                            "platform": platform,
+                            "name": page.get("name") or handle,
+                            "handle": handle, "url": page["url"],
+                            "check": "OK",
+                            "engine": "live Facebook page via the public page plugin",
+                            "name_match": None}, page.get("name")):
+                        continue
 
-            verdict = name_direct_profile(platform, handle)
-            if verdict["state"] == "found":
-                direct_rows.append({"platform": platform,
-                                    "name": verdict.get("name") or handle,
-                                    "handle": handle, "url": verdict["url"],
-                                    "check": "OK", "engine": "direct check",
-                                    "name_match": name_shares_words(name, verdict.get("name"))})
-            elif verdict["state"] == "missing":
-                direct_missing += 1
-            else:
-                if verdict.get("detail") not in direct_unknown:
-                    direct_unknown.append(verdict.get("detail") or "no readable page")
-                if verdict.get("fatal") and platform not in NAME_LIVE_ROUTES:
-                    break                    # the whole platform answers this way
+                if platform == "instagram":
+                    live = name_dumpor_profile(handle)
+                    if live["state"] == "found":
+                        extra = ("  |  %s followers" % live["followers"]) if live.get("followers") else ""
+                        if keep({"platform": platform,
+                                 "name": live.get("name") or handle,
+                                 "handle": handle, "url": live["url"],
+                                 "check": "OK",
+                                 "engine": "live Instagram profile via dumpor mirror%s" % extra,
+                                 "name_match": None}, live.get("name")):
+                            continue
+                    # a second mirror, because dumpor misses some real accounts
+                    mirror = name_igview_profile(handle)
+                    if mirror["state"] == "found":
+                        extra = ("  |  %s followers" % mirror["followers"]) \
+                            if mirror.get("followers") else ""
+                        # this route prints no display name, so there is no name
+                        # to check; the row says so instead of implying a match
+                        if keep({"platform": platform,
+                                 "name": handle,
+                                 "handle": handle, "url": mirror["url"],
+                                 "check": "OK",
+                                 "engine": "live Instagram via insta-stories-viewer, "
+                                           "no name shown%s" % extra,
+                                 "name_match": None}, ""):
+                            continue
+
+                # archived copy next: it answers when the live routes do not, and
+                # every row it produces says snapshot
+                if platform in NAME_ARCHIVE and archive_checked < NAME_ARCHIVE_MAX:
+                    archive_checked += 1
+                    archived = name_archive_profile(platform, handle)
+                    if archived["state"] == "found":
+                        extra = (" (%s)" % archived["followers"]) if archived.get("followers") else ""
+                        if keep({"platform": platform,
+                                 "name": archived.get("name") or handle,
+                                 "handle": handle, "url": archived["url"],
+                                 "check": "OK",
+                                 "engine": "Wayback archive, captured %s%s - not a live check"
+                                           % (archived.get("captured", "?"), extra),
+                                 "name_match": None}, archived.get("name")):
+                            continue
+                    if archived["state"] in ("unknown", "archived") and archived.get("detail"):
+                        archive_note = archived["detail"]
+
+                verdict = name_direct_profile(platform, handle)
+                if verdict["state"] == "found":
+                    keep({"platform": platform,
+                          "name": verdict.get("name") or handle,
+                          "handle": handle, "url": verdict["url"],
+                          "check": "OK", "engine": "direct check",
+                          "name_match": None}, verdict.get("name"))
+                elif verdict["state"] == "missing":
+                    direct_missing += 1
+                else:
+                    if verdict.get("detail") not in direct_unknown:
+                        direct_unknown.append(verdict.get("detail") or "no readable page")
+                    if verdict.get("fatal") and platform not in NAME_LIVE_ROUTES:
+                        break                    # the whole platform answers this way
 
         if direct_rows:
+            for entry in direct_rows:
+                key = name_dedupe_key(platform, entry)
+                if key in seen:
+                    continue
+                seen.add(key)
+                rows.append(entry)
+            stats["found"] = len(rows)
+            stats["checked"] = len(handles_seen | direct_keys)
             archived_rows = [r for r in direct_rows
                              if str(r.get("engine", "")).startswith("Wayback archive")]
             live_rows = [r for r in direct_rows
@@ -3415,16 +3929,35 @@ class App(ctk.CTk):
                 label = "archive + direct check"
             else:
                 label = "direct check"
-            return direct_rows, label, "accounts", ""
+            if source_used:
+                label = " + ".join(source_used + [label])
+            return rows, label, "accounts", "", stats
+
+        if rows:
+            # the search found them and nothing on the platform itself added to
+            # them: report what the search gave, never drop it for a blind route
+            return rows, " + ".join(source_used) or "search", "accounts", "", stats
+
         if direct_unknown:
+            detail = direct_unknown[0]
             if archive_note:
-                return [], "", "unknown", "%s (archive: %s)" % (direct_unknown[0], archive_note)
-            return [], "", "unknown", direct_unknown[0]
+                detail = "%s (archive: %s)" % (direct_unknown[0], archive_note)
+            if answered:
+                detail = ("searched with %s, then read %d handle(s) on the platform itself: %s"
+                          % (", ".join(answered), stats["direct"], detail))
+            return [], "", "unknown", detail, stats
         if direct_missing:
-            return [], "", "no_profile",                 "no search source searched this platform; %d username(s) checked directly had no profile"                 % direct_missing
+            detail = "%d username(s) checked directly had no profile" % direct_missing
+            if answered:
+                detail = "searched with %s: no profile page for this name; " % ", ".join(answered) + detail
+            return [], "", "no_profile", detail, stats
+        if answered:
+            return [], "", "no_profile", \
+                "searched with %s: no profile page for this name" % ", ".join(answered), stats
         if ignored:
-            return [], "", "ignored", "; ".join(ignored + self.name_refusals[-2:])
-        return [], "", "refused", "; ".join(self.name_refusals[-3:]) or "every search source refused"
+            return [], "", "ignored", "; ".join(ignored + self.name_refusals[-2:]), stats
+        return [], "", "refused", \
+            "; ".join(self.name_refusals[-3:]) or "every search source refused", stats
 
     def _name_add_site_hit(self, site, url, username):
         bing_key = self._name_bing_key(site)
