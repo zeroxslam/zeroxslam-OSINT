@@ -1,10 +1,13 @@
 """
 identity_intel.py - one window, four lookup tabs, for the zeroxslam OSINT tool.
 
-    IP      -> country, city, network owner, timezone, coordinates
-    DOMAIN  -> WHOIS, DNS, SSL certificate, VirusTotal
-    EMAIL   -> syntax, mail server, Gravatar, disposable, breach (HIBP key)
-    PHONE   -> country, network, line type
+    IP      -> country, city, network owner, timezone, coordinates, reverse DNS,
+               network name and abuse contact, hosting/VPN/mobile flags, blocklists
+    DOMAIN  -> WHOIS, DNS, SSL certificate, VirusTotal, SPF/DMARC, HTTP headers,
+               hosting address and country, certificate-transparency subdomains
+    EMAIL   -> syntax, mail server and provider, Gravatar, disposable, SPF and
+               DMARC, domain age, domain blocklist, breach (HIBP key)
+    PHONE   -> country, region, timezone, formats, network, line type, VoIP
 
 Every tab shows what it really found. When a source cannot answer it says
 "unavailable" and never a made-up clean result.
@@ -79,6 +82,55 @@ CALLING = {
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
 
+# MX host suffix -> the provider it belongs to. The host name is the evidence;
+# when nothing here matches, the tool says so instead of guessing.
+MAIL_PROVIDERS = (
+    ("google.com", "Google (Gmail / Workspace)"),
+    ("googlemail.com", "Google (Gmail / Workspace)"),
+    ("outlook.com", "Microsoft 365 / Outlook"),
+    ("protonmail.ch", "Proton Mail"),
+    ("proton.me", "Proton Mail"),
+    ("zoho.com", "Zoho Mail"),
+    ("zoho.eu", "Zoho Mail"),
+    ("zoho.in", "Zoho Mail"),
+    ("yahoodns.net", "Yahoo Mail"),
+    ("icloud.com", "Apple iCloud Mail"),
+    ("messagingengine.com", "Fastmail"),
+    ("mimecast.com", "Mimecast (mail security)"),
+    ("pphosted.com", "Proofpoint (mail security)"),
+    ("proofpoint.com", "Proofpoint (mail security)"),
+    ("barracudanetworks.com", "Barracuda (mail security)"),
+    ("amazonses.com", "Amazon SES"),
+    ("secureserver.net", "GoDaddy email"),
+    ("mailgun.org", "Mailgun"),
+    ("sendgrid.net", "SendGrid"),
+    ("yandex.net", "Yandex Mail"),
+    ("mail.ru", "Mail.ru"),
+    ("qq.com", "Tencent QQ Mail"),
+    ("mx.cloudflare.net", "Cloudflare Email Routing"),
+    ("improvmx.com", "ImprovMX"),
+    ("ovh.net", "OVH email"),
+    ("ionos.com", "IONOS email"),
+    ("kundenserver.de", "IONOS email"),
+    ("registrar-servers.com", "Namecheap email"),
+    ("tutanota.de", "Tuta"),
+    ("mailfence.com", "Mailfence"),
+    ("gandi.net", "Gandi email"),
+)
+
+
+def _mail_provider(mx_records):
+    """Name the mail provider from the MX host names, or '' when not known."""
+    for record in mx_records or []:
+        parts = str(record).split()
+        host = (parts[-1] if parts else "").strip().rstrip(".").lower()
+        if host in ("", "."):
+            return "null MX: this domain says it does not accept mail"
+        for suffix, label in MAIL_PROVIDERS:
+            if host == suffix or host.endswith("." + suffix):
+                return "%s  (from the MX host %s)" % (label, host)
+    return ""
+
 
 def _get(url, headers=None):
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
@@ -117,6 +169,7 @@ def email_check(address):
     else:
         lines.append("type     : not on the known disposable list")
 
+    mx = []
     if domain_intel is None:
         lines.append("mail srv : unavailable (domain_intel.py not found next to this file)")
     else:
@@ -129,6 +182,9 @@ def email_check(address):
                     lines.append("           %s" % extra)
         else:
             lines.append("mail srv : unavailable (%s)" % d["error"])
+        if mx:
+            provider = _mail_provider(mx)
+            lines.append("provider : %s" % (provider or "not one of the well-known mail providers"))
 
     digest = hashlib.md5(addr.lower().encode()).hexdigest()
     try:
@@ -169,7 +225,63 @@ def email_check(address):
                 lines.append("breaches : unavailable (HTTP %s)" % status)
         except RuntimeError as e:
             lines.append("breaches : unavailable (%s)" % e)
+
+    lines.extend(_domain_lines(domain))
     return "\n".join(lines)
+
+
+def _age_words(days):
+    if days is None:
+        return "age unknown"
+    if days < 30:
+        return "%d days old  <-- very new domain" % days
+    if days < 365:
+        return "%d days old" % days
+    return "%.1f years old" % (days / 365.0)
+
+
+def _domain_lines(domain):
+    """SPF, DMARC, domain age and blocklist for the email's own domain."""
+    if domain_intel is None:
+        return ["spf/dmarc: unavailable (domain_intel.py not found next to this file)",
+                "age      : unavailable (domain_intel.py not found next to this file)",
+                "blocklist: unavailable (domain_intel.py not found next to this file)"]
+    lines = []
+    auth = domain_intel.email_auth(domain)
+    if not auth["ok"] and "does not exist" in (auth.get("error") or ""):
+        return ["spf/dmarc: unavailable (the domain does not exist)",
+                "age      : unavailable (the domain does not exist)",
+                "blocklist: unavailable (the domain does not exist)"]
+    if auth["ok"]:
+        lines.append("spf      : %s" % auth["data"]["spf"]["summary"])
+        lines.append("dmarc    : %s" % auth["data"]["dmarc"]["summary"])
+    else:
+        lines.append("spf      : unavailable (%s)" % (auth["error"] or auth["status"]))
+        lines.append("dmarc    : unavailable (%s)" % (auth["error"] or auth["status"]))
+
+    w = domain_intel.whois(domain)
+    if w["ok"]:
+        born = (w["data"].get("registered") or "registration date not published")[:10]
+        lines.append("age      : %s  (%s)" % (born, _age_words(w["data"].get("age_days"))))
+    else:
+        lines.append("age      : unavailable (%s)" % (w["error"] or w["status"]))
+
+    bl = domain_intel.dnsbl_domain(domain)
+    data = bl.get("data") or {}
+    listed = data.get("listed") or []
+    if bl.get("status") != "ok":
+        lines.append("blocklist: unavailable (%s)" % (bl.get("error") or "no answer"))
+    elif listed:
+        lines.append("blocklist: LISTED on %s" % "; ".join(
+            "%s (%s)" % (item["name"], item["detail"]) for item in listed[:2]))
+    elif data.get("answered") == 1:
+        lines.append("blocklist: not listed on the only list that answered")
+    elif data.get("answered"):
+        lines.append("blocklist: not listed on the %d lists that answered"
+                     % data["answered"])
+    else:
+        lines.append("blocklist: unavailable (no list answered from this machine)")
+    return lines
 
 
 # ---------------------------------------------------------------------- phone
@@ -197,6 +309,51 @@ def _line_type(number):
     return " | ".join(x for x in (region, carrier, kind) if x), ""
 
 
+def _phone_details(number, country=""):
+    """Region, timezone, formats and line type from the phonenumbers metadata."""
+    try:
+        import phonenumbers
+        from phonenumbers import geocoder as pn_geocoder
+        from phonenumbers import timezone as pn_timezone
+    except ImportError:
+        return {}, "install the phonenumbers package for region, timezone and line type"
+    try:
+        p = phonenumbers.parse(number, None)
+    except phonenumbers.NumberParseException as e:
+        return {}, str(e)
+    if not phonenumbers.is_possible_number(p):
+        return {}, "not a possible number"
+    kinds = {0: "fixed line", 1: "mobile", 2: "fixed line or mobile",
+             3: "toll free", 4: "premium rate", 5: "shared cost", 6: "VoIP",
+             7: "personal number", 8: "pager", 9: "universal access",
+             10: "voicemail"}
+    ntype = phonenumbers.number_type(p)
+    line_type = kinds.get(ntype, "unknown")
+    zones = [z for z in pn_timezone.time_zones_for_number(p)
+             if z and z != "Etc/Unknown"]
+    region = phonenumbers.region_code_for_number(p) or ""
+    area = pn_geocoder.description_for_number(p, "en") or ""
+    if area and (area.lower() == (country or "").lower() or area == region):
+        area = ""
+    if ntype == 6:
+        voip = "yes  (the metadata for this prefix says VoIP)"
+    elif ntype == 99:
+        voip = "unknown  (the metadata has no line type for this prefix)"
+    else:
+        voip = "no  (%s prefix, not VoIP)" % line_type
+    valid = ("yes" if phonenumbers.is_valid_number(p)
+             else "no  (the metadata has no valid number with these digits)")
+    return {
+        "valid": valid,
+        "region": "%s%s" % (region or "unknown", "  (%s)" % area if area else ""),
+        "timezone": ", ".join(zones) or "unknown",
+        "national": phonenumbers.format_number(p, phonenumbers.PhoneNumberFormat.NATIONAL),
+        "intl": phonenumbers.format_number(p, phonenumbers.PhoneNumberFormat.INTERNATIONAL),
+        "line_type": line_type,
+        "voip": voip,
+    }, ""
+
+
 def phone_check(number):
     lines = []
     raw = (number or "").strip()
@@ -206,7 +363,14 @@ def phone_check(number):
         return "\n".join(lines)
 
     digits = re.sub(r"[^\d+]", "", raw)
+    if not digits:
+        lines.append("format   : not a phone number, there are no digits in that")
+        return "\n".join(lines)
     if not digits.startswith("+"):
+        if len(digits) < 6:
+            lines.append("format   : not a phone number (%d digit%s, and no country code)"
+                         % (len(digits), "" if len(digits) == 1 else "s"))
+            return "\n".join(lines)
         lines.append("format   : no country code. Type it with +, e.g. +201234567890")
         return "\n".join(lines)
 
@@ -226,6 +390,18 @@ def phone_check(number):
         lines.append("network  : %s" % extra)
     elif err:
         lines.append("network  : %s" % err)
+
+    details, why = _phone_details(digits, country)
+    if details:
+        lines.append("valid    : %s" % details["valid"])
+        lines.append("region   : %s" % details["region"])
+        lines.append("timezone : %s" % details["timezone"])
+        lines.append("national : %s" % details["national"])
+        lines.append("intl     : %s" % details["intl"])
+        lines.append("linetype : %s" % details["line_type"])
+        lines.append("voip     : %s" % details["voip"])
+    elif why:
+        lines.append("region   : unavailable (%s)" % why)
 
     lines.append("")
     lines.append("Note: this says where the number is from and what kind of line")
