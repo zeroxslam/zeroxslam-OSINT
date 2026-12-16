@@ -7,10 +7,32 @@ import os
 import re
 from datetime import datetime
 
-APP_DIR = os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~"), "Twm3-Users")
+_HOME = os.environ.get("APPDATA") or os.path.expanduser("~")
+APP_DIR = os.path.join(_HOME, "zeroxslam-OSINT")
+_OLD_APP_DIR = os.path.join(_HOME, "Twm3-Users")      # where earlier versions kept them
 CONFIG_FILE = os.path.join(APP_DIR, "config.json")
 HISTORY_FILE = os.path.join(APP_DIR, "history.json")
 MAX_HISTORY = 200
+
+
+def _migrate_old_folder():
+    """Move the settings and history from the old Twm3-Users folder, once."""
+    if os.path.isdir(APP_DIR) or not os.path.isdir(_OLD_APP_DIR):
+        return
+    try:
+        os.makedirs(APP_DIR, exist_ok=True)
+        for name in ("config.json", "history.json"):
+            src = os.path.join(_OLD_APP_DIR, name)
+            if os.path.isfile(src):
+                with open(src, "rb") as f:
+                    data = f.read()
+                with open(os.path.join(APP_DIR, name), "wb") as f:
+                    f.write(data)
+    except OSError:
+        pass
+
+
+_migrate_old_folder()
 
 
 # ---------------------------------------------------------------- json storage
