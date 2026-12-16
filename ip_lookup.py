@@ -5,9 +5,11 @@ Looks up one address (or several, separated by spaces or commas) and returns
 real data only. If the source cannot answer, the status is "unavailable" -
 never a made-up or empty "clean" result.
 
-Data source: ipinfo.io. The no-token endpoint is free and returns city-level
-data (50k requests a month). If you set an IPINFO_TOKEN environment variable
-it is sent as a Bearer token and the same data comes from your own account.
+Data source: a small Cloudflare Worker (PROXY_DEFAULT below) that answers with
+real city-level data. It needs the app key in PROXY_KEY_DEFAULT; both are set
+here so the tool works with no setup, and the IPINFO_PROXY / IPINFO_PROXY_KEY
+environment variables still override them. Without the proxy it falls back to
+ipinfo.io directly, and IPINFO_TOKEN is sent there as a Bearer token.
 
 Run it alone:
     python3 ip_lookup.py 8.8.8.8
@@ -28,6 +30,8 @@ API_ME = "https://ipinfo.io/json"
 TOKEN_ENV = "IPINFO_TOKEN"
 PROXY_ENV = "IPINFO_PROXY"
 PROXY_KEY_ENV = "IPINFO_PROXY_KEY"
+PROXY_DEFAULT = "https://ipinfo-proxy.elmarakbyeyad.workers.dev"
+PROXY_KEY_DEFAULT = "07c1f3914080cf7f1262a44caefc5594"
 TIMEOUT = 12
 USER_AGENT = "zeroxslam-osint/1.0"
 
@@ -142,11 +146,11 @@ def lookup(query):
         if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved:
             return _empty("invalid", q, "private address, nothing public to look up", kind)
 
-    proxy = (os.environ.get("IPINFO_PROXY") or "").strip()
+    proxy = (os.environ.get("IPINFO_PROXY") or "").strip() or PROXY_DEFAULT
     extra = {}
     if proxy:
         url = "%s?q=%s" % (proxy.rstrip("/"), urllib.parse.quote(ip))
-        key = (os.environ.get("IPINFO_PROXY_KEY") or "").strip()
+        key = (os.environ.get("IPINFO_PROXY_KEY") or "").strip() or PROXY_KEY_DEFAULT
         if key:
             extra["x-app-key"] = key
     else:
@@ -181,7 +185,7 @@ def lookup(query):
     if org.upper().startswith("AS") and " " in org:
         out["asn"], out["org"] = org.split(" ", 1)
     if proxy:
-        out["source"] = "ipinfo.io via Worker"
+        out["source"] = str(data.get("source", "") or "Worker") + " via Worker"
     else:
         out["source"] = "ipinfo.io" + (" (token)" if _token() else " (free, no token)")
     _cache[key] = dict(out)
