@@ -10,22 +10,24 @@ everything else is the original author's.
 
 ## Download and run (Linux, including Kali)
 
-First time only, install the two system packages it needs:
+The repository is private, so `git clone` will keep asking for a token. Open
+the repository page, press **Code**, then **Download ZIP**, and unpack it.
+
+Then, from inside the unpacked folder:
 
 ```
-sudo apt install -y python3-tk python3-venv
-```
-
-Then, every time:
-
-```
-git clone https://github.com/zeroxslam/zeroxslam-OSINT.git && cd zeroxslam-OSINT
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
+sudo apt install -y python3-tk
+pip install --break-system-packages -r requirements.txt
 python3 app.py
 ```
 
-That is the whole thing: clone, install, run. The Windows commands are further down.
+`--break-system-packages` is needed because Kali marks its system Python as
+externally managed and refuses a plain `pip install`. These steps install into
+the system Python on purpose, with no virtual environment, so the app starts
+with a plain `python3 app.py`.
+
+That is the whole thing: download, install, run. The Windows commands are
+further down.
 
 ## What it is
 
@@ -82,17 +84,14 @@ It is launched from a terminal. There is no installer.
 **Linux / macOS:**
 
 ```
-python3 -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
+sudo apt install -y python3-tk
+pip install --break-system-packages -r requirements.txt
 python3 app.py
 ```
 
 **Windows (PowerShell or cmd), from the folder that holds the files:**
 
 ```
-py -m venv .venv
-.venv\Scripts\activate
 pip install -r requirements.txt
 python app.py
 ```
