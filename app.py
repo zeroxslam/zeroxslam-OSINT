@@ -2353,7 +2353,8 @@ class App(ctk.CTk):
         self.other_rows = []
         self.var_rows = []
         self.pinned_rows = {}
-        self._hist_win = self._set_win = None
+        self._set_win = None
+        self.hist_page = None
 
         # ---- name-search mode (separate queue and rows; username scan untouched)
         self.mode = "username"
@@ -2404,7 +2405,7 @@ class App(ctk.CTk):
                       else (None if self.mode in tool_tabs.MODES else self.export()))
         for seq in ("<Control-h>", "<Control-H>"):
             self.bind(seq, lambda e: self.open_history())
-        self.bind("<Escape>", lambda e: self.stop() if (self.running or self.name_running) else None)
+        self.bind("<Escape>", self._on_escape)
         for seq in ("<Control-plus>", "<Control-equal>", "<Control-KP_Add>"):
             self.bind_all(seq, lambda e: (self._zoom(1), "break")[1])
         for seq in ("<Control-minus>", "<Control-KP_Subtract>"):
@@ -2538,8 +2539,21 @@ class App(ctk.CTk):
                              hover_color="#202638", border_width=1, border_color=BORDER,
                              text_color=TEXT, command=cmd), width, 32, 13)
 
+    def _on_escape(self, event=None):
+        page = getattr(self, "hist_page", None)
+        if page is not None:
+            try:
+                if page.winfo_ismapped():
+                    self._close_history_page()
+                    return "break"
+            except Exception:
+                pass
+        if self.running or self.name_running:
+            self.stop()
+
     def _build_ui(self):
         wrap = ctk.CTkFrame(self, fg_color=BG)
+        self.wrap = wrap
         wrap.pack(fill="both", expand=True, padx=20, pady=(8, 4))
 
         # header
@@ -3006,118 +3020,180 @@ class App(ctk.CTk):
 
     # ---- History window
     def open_history(self):
-        """Open the history window, or bring the one already open forward."""
-        if self._alive(self._hist_win):
+        """Show the history as a page inside the main window.
+
+        It used to be a second window. On his machine that window came up black
+        with a close button that did nothing, and it took the main window with
+        it. There is no second window any more: the main window is the only
+        window, and a page cannot be orphaned or trap the app.
+        """
+        self._show_history_page()
+
+    def _show_history_page(self):
+        for widget in (getattr(self, "scroll", None), getattr(self, "name_scroll", None),
+                       getattr(self, "tool_panel", None), getattr(self, "opts", None),
+                       getattr(self, "name_opts", None)):
             try:
-                self._hist_win.deiconify()
-                self._hist_win.lift()
-                self._hist_win.focus_force()
+                widget.pack_forget()
             except Exception:
                 pass
-            return
-        win = self._top(f"History - {APP_NAME}", 800, 700)
+        page = getattr(self, "hist_page", None)
+        if page is None:
+            page = ctk.CTkFrame(self.wrap, fg_color=BG)
+            self.hist_page = page
+            try:
+                self._build_history_page(page)
+            except Exception as exc:
+                # the error is shown inside the page, never in a dialog that
+                # could itself end up behind something
+                for child in list(page.winfo_children()):
+                    try:
+                        child.destroy()
+                    except Exception:
+                        pass
+                ctk.CTkLabel(page, text="The history page could not be built:\n%s" % exc,
+                             text_color=RED, fg_color=BG, font=ctk_font(16),
+                             justify="left", wraplength=900).pack(anchor="w", padx=24, pady=(24, 8))
+                ctk.CTkButton(page, text="Back", width=92, height=32, fg_color=CARD_HI,
+                              hover_color="#202638", text_color=TEXT,
+                              command=self._close_history_page).pack(anchor="w", padx=24)
+        page.pack(fill="both", expand=True)
         try:
-            self._build_history(win)
+            self._history_refresh()
         except Exception as exc:
-            # a half-built window is worse than no window: it shows a blank
-            # body and cannot be understood. Close it and say what happened.
             try:
-                win.destroy()
+                self.hist_out.configure(state="normal")
+                self.hist_out.delete("1.0", "end")
+                self.hist_out.insert("1.0", "The history file could not be read:\n%s" % exc)
+                self.hist_out.configure(state="disabled")
             except Exception:
                 pass
-            self._hist_win = None
-            messagebox.showerror(APP_NAME, "The history window could not be opened:\n%s" % exc)
-            return
-        self._hist_win = win
+        self.status_lbl.configure(text="History  |  Esc or Back returns to the search")
 
-    def _build_history(self, win):
-        ctk.CTkLabel(win, text="Search history", font=ctk_font(22, "bold"),
-                     text_color=TEXT, fg_color=BG).pack(anchor="w", padx=22, pady=(18, 0))
-        ctk.CTkLabel(win, text="Tick one search to view or re-run it, or two to compare them.",
-                     font=ctk_font(16), text_color=MUTED, fg_color=BG).pack(anchor="w", padx=22, pady=(0, 8))
-        listf = ctk.CTkScrollableFrame(win, fg_color=CARD, height=250, border_width=1,
-                                       border_color=BORDER, corner_radius=10)
-        listf.pack(fill="x", padx=22)
-        btns = ctk.CTkFrame(win, fg_color=BG)
+    def _close_history_page(self):
+        page = getattr(self, "hist_page", None)
+        if page is not None:
+            try:
+                page.pack_forget()
+            except Exception:
+                pass
+        self._show_mode_content()
+
+    def _show_mode_content(self):
+        """Pack the view that belongs to the current mode, and nothing else."""
+        for widget in (getattr(self, "tool_panel", None), getattr(self, "scroll", None),
+                       getattr(self, "name_scroll", None), getattr(self, "opts", None),
+                       getattr(self, "name_opts", None)):
+            try:
+                widget.pack_forget()
+            except Exception:
+                pass
+        try:
+            if self.mode in tool_tabs.MODES:
+                self.tool_panel.pack(fill="both", expand=True)
+            elif self.mode == "name":
+                self.name_opts.pack(fill="x", padx=16, pady=(0, 8))
+                self.name_scroll.pack(fill="both", expand=True)
+            else:
+                self.opts.pack(fill="x", padx=16, pady=(0, 14))
+                self.scroll.pack(fill="both", expand=True)
+        except Exception:
+            pass
+
+    def _build_history_page(self, page):
+        head = ctk.CTkFrame(page, fg_color=BG)
+        head.pack(fill="x", padx=22, pady=(18, 0))
+        ctk.CTkLabel(head, text="Search history", font=ctk_font(22, "bold"),
+                     text_color=TEXT, fg_color=BG).pack(side="left")
+        ctk.CTkButton(head, text="Back", width=92, height=32, fg_color=CARD_HI,
+                      hover_color="#202638", border_width=1, border_color=BORDER,
+                      text_color=TEXT, command=self._close_history_page).pack(side="right")
+        ctk.CTkLabel(page, text="Tick one search to view or re-run it, or two to compare them.",
+                     font=ctk_font(16), text_color=MUTED, fg_color=BG).pack(anchor="w", padx=22, pady=(2, 8))
+
+        self.hist_list = ctk.CTkScrollableFrame(page, fg_color=CARD, height=220, border_width=1,
+                                                border_color=BORDER, corner_radius=10)
+        self.hist_list.pack(fill="x", padx=22)
+        btns = ctk.CTkFrame(page, fg_color=BG)
         btns.pack(fill="x", padx=22, pady=10)
-        out = ctk.CTkTextbox(win, fg_color=CARD, text_color=TEXT, border_width=1, border_color=BORDER,
-                             font=tk_mono(14), wrap="none")
-        out.pack(fill="both", expand=True, padx=22, pady=(0, 18))
-        out.configure(state="disabled")
-        rows = []
+        self.hist_out = ctk.CTkTextbox(page, fg_color=CARD, text_color=TEXT, border_width=1,
+                                       border_color=BORDER, font=tk_mono(14), wrap="none")
+        self.hist_out.pack(fill="both", expand=True, padx=22, pady=(0, 18))
+        self.hist_out.configure(state="disabled")
+        self.hist_rows = []
 
-        def show(text):
-            out.configure(state="normal")
-            out.delete("1.0", "end")
-            out.insert("1.0", text)
-            out.configure(state="disabled")
-
-        def refresh():
-            for child in listf.winfo_children():
-                child.destroy()
-            rows.clear()
-            hist = tools.load_history()
-            if not hist:
-                ctk.CTkLabel(listf, text="No searches yet.", text_color=MUTED, fg_color=CARD).pack(pady=24)
-                return
-            for e in hist:
-                if not isinstance(e, dict) or not e.get("username"):
-                    continue          # a damaged entry is skipped, not fatal
-                var = tk.BooleanVar(value=False)
-                label = "%s  %s    %s found" % (str(e.get("username", ""))[:22].ljust(22),
-                                                tools.pretty_time(e.get("time", "")),
-                                                e.get("found", 0))
-                ctk.CTkCheckBox(listf, text=label, variable=var, fg_color=ACCENT, hover_color="#1f6fe0",
-                                border_color=MUTED, text_color=TEXT, bg_color=CARD,
-                                font=mono_font(14)).pack(anchor="w", padx=12, pady=4)
-                rows.append((var, e))
-
-        def selected():
-            return [e for v, e in rows if v.get()]
-
-        def do_view():
-            s = selected()
-            show(tools.describe_entry(s[0]) if len(s) == 1 else "Tick exactly one search to view it.")
-
-        def do_rerun():
-            s = selected()
-            if len(s) != 1:
-                show("Tick exactly one search to re-run it.")
-                return
-            if self.running:
-                show("A scan is running. Stop it first.")
-                return
-            self.entry.delete(0, "end")
-            self.entry.insert(0, s[0]["username"])
-            win.destroy()
-            self.start()
-
-        def do_compare():
-            s = selected()
-            show(tools.compare_runs(s[0], s[1]) if len(s) == 2 else "Tick exactly two searches to compare them.")
-
-        def do_delete():
-            s = selected()
-            if not s:
-                show("Tick the searches you want to delete.")
-                return
-            tools.delete_history([e["id"] for e in s])
-            refresh()
-            show(f"Deleted {len(s)} search(es).")
-
-        def do_clear():
-            if messagebox.askyesno(APP_NAME, "Delete the whole history?", parent=win):
-                tools.clear_history()
-                refresh()
-                show("History cleared.")
-
-        for text, cmd in (("View", do_view), ("Re-run", do_rerun), ("Compare", do_compare),
-                          ("Delete", do_delete), ("Clear all", do_clear)):
+        for text, cmd in (("View", self._history_view), ("Re-run", self._history_rerun),
+                          ("Compare", self._history_compare), ("Delete", self._history_delete),
+                          ("Clear all", self._history_clear)):
             self._small_btn(btns, text, cmd, width=92).pack(side="left", padx=(0, 8))
-        # something to click even if a window manager hides the title bar
-        self._small_btn(btns, "Close", win.destroy, width=92).pack(side="right", padx=(8, 0))
-        win.protocol("WM_DELETE_WINDOW", win.destroy)
-        refresh()
+
+    def _history_say(self, text):
+        self.hist_out.configure(state="normal")
+        self.hist_out.delete("1.0", "end")
+        self.hist_out.insert("1.0", text)
+        self.hist_out.configure(state="disabled")
+
+    def _history_refresh(self):
+        for child in list(self.hist_list.winfo_children()):
+            child.destroy()
+        self.hist_rows = []
+        hist = tools.load_history()
+        if not hist:
+            ctk.CTkLabel(self.hist_list, text="No searches yet.", text_color=MUTED,
+                         fg_color=CARD).pack(pady=24)
+            return
+        for entry in hist:
+            if not isinstance(entry, dict) or not entry.get("username"):
+                continue                      # a damaged entry is skipped, not fatal
+            var = tk.BooleanVar(value=False)
+            label = "%s  %s    %s found" % (str(entry.get("username", ""))[:22].ljust(22),
+                                            tools.pretty_time(entry.get("time", "")),
+                                            entry.get("found", 0))
+            ctk.CTkCheckBox(self.hist_list, text=label, variable=var, fg_color=ACCENT,
+                            hover_color="#1f6fe0", border_color=MUTED, text_color=TEXT,
+                            bg_color=CARD, font=mono_font(14)).pack(anchor="w", padx=12, pady=4)
+            self.hist_rows.append((var, entry))
+
+    def _history_selected(self):
+        return [entry for var, entry in self.hist_rows if var.get()]
+
+    def _history_view(self):
+        chosen = self._history_selected()
+        self._history_say(tools.describe_entry(chosen[0]) if len(chosen) == 1
+                          else "Tick exactly one search to view it.")
+
+    def _history_rerun(self):
+        chosen = self._history_selected()
+        if len(chosen) != 1:
+            self._history_say("Tick exactly one search to re-run it.")
+            return
+        if self.running or self.name_running:
+            self._history_say("A scan is running. Stop it first.")
+            return
+        self.entry.delete(0, "end")
+        self.entry.insert(0, chosen[0]["username"])
+        self._close_history_page()
+        self.start()
+
+    def _history_compare(self):
+        chosen = self._history_selected()
+        self._history_say(tools.compare_runs(chosen[0], chosen[1]) if len(chosen) == 2
+                          else "Tick exactly two searches to compare them.")
+
+    def _history_delete(self):
+        chosen = self._history_selected()
+        if not chosen:
+            self._history_say("Tick the searches you want to delete.")
+            return
+        tools.delete_history([entry["id"] for entry in chosen])
+        self._history_refresh()
+        self._history_say("Deleted %d search(es)." % len(chosen))
+
+    def _history_clear(self):
+        if messagebox.askyesno(APP_NAME, "Delete the whole history?", parent=self):
+            tools.clear_history()
+            self._history_refresh()
+            self._history_say("History cleared.")
 
     # ---- Settings window
     def open_settings(self):
