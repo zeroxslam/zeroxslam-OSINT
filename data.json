@@ -1,16 +1,5 @@
 {
  "$schema": "data.schema.json",
- "1337x": {
-  "errorMsg": [
-   "<title>Error something went wrong.</title>",
-   "<head><title>404 Not Found</title></head>"
-  ],
-  "errorType": "message",
-  "regexCheck": "^[A-Za-z0-9]{4,12}$",
-  "url": "https://www.1337x.to/user/{}/",
-  "urlMain": "https://www.1337x.to/",
-  "username_claimed": "FitGirl"
- },
  "2Dimensions": {
   "errorType": "status_code",
   "url": "https://2Dimensions.com/a/{}",
@@ -182,14 +171,6 @@
   "url": "https://skillsprofile.skillbuilder.aws/user/{}/",
   "urlMain": "https://skillsprofile.skillbuilder.aws",
   "username_claimed": "mayank04pant"
- },
- "BOOTH": {
-  "errorType": "response_url",
-  "errorUrl": "https://booth.pm/",
-  "regexCheck": "^[\\w@-]+?$",
-  "url": "https://{}.booth.pm/",
-  "urlMain": "https://booth.pm/",
-  "username_claimed": "blue"
  },
  "Bandcamp": {
   "errorType": "status_code",
@@ -558,12 +539,6 @@
   "url": "https://www.cracked.com/members/{}/",
   "urlMain": "https://www.cracked.com/",
   "username_claimed": "blue"
- },
- "Cracked Forum": {
-  "errorType": "status_code",
-  "url": "https://cracked.ax/{}",
-  "urlMain": "https://cracked.ax/",
-  "username_claimed": "Blue"
  },
  "Credly": {
   "errorType": "status_code",
@@ -1518,12 +1493,6 @@
   "urlMain": "https://myanimelist.net/",
   "username_claimed": "blue"
  },
- "MyMiniFactory": {
-  "errorType": "status_code",
-  "url": "https://www.myminifactory.com/users/{}",
-  "urlMain": "https://www.myminifactory.com/",
-  "username_claimed": "blue"
- },
  "Mydramalist": {
   "errorMsg": "The requested page was not found",
   "errorType": "message",
@@ -1576,13 +1545,6 @@
   "url": "https://www.needrom.com/author/{}/",
   "urlMain": "https://www.needrom.com/",
   "username_claimed": "needrom"
- },
- "Newgrounds": {
-  "errorType": "status_code",
-  "regexCheck": "^[a-zA-Z][a-zA-Z0-9_-]*$",
-  "url": "https://{}.newgrounds.com",
-  "urlMain": "https://newgrounds.com",
-  "username_claimed": "blue"
  },
  "Nextcloud Forum": {
   "errorType": "status_code",
