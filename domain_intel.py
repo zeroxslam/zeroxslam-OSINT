@@ -27,6 +27,7 @@ import concurrent.futures
 import ipaddress
 import json
 import os
+import re
 import socket
 import ssl
 import struct
@@ -868,6 +869,146 @@ def ct_subdomains(domain, cap=200):
         "note": "; ".join(errors[:1])}}
 
 
+# -------------------------------------------------------- published emails
+SECURITY_TXT_PATHS = ("/.well-known/security.txt", "/security.txt")
+CONTACT_PATHS = ("/", "/contact", "/contact-us", "/contacts", "/about", "/about-us",
+                 "/privacy", "/privacy-policy", "/impressum", "/legal")
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+# addresses that are placeholders, libraries or analytics, never the domain's own
+EMAIL_IGNORE_DOMAINS = ("example.com", "example.org", "example.net", "domain.com",
+                        "email.com", "sentry.io", "wixpress.com", "sentry-next.wixpress.com",
+                        "sentry.wixpress.com", "yourdomain.com", "test.com", "localhost")
+
+
+def _plain_get(url, timeout=8, max_bytes=250000):
+    """Fetch a text page. Returns '' for anything that is not text or did not answer."""
+    req = urllib.request.Request(url, headers={
+        "User-Agent": USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            if getattr(r, "status", 200) >= 400:
+                return ""
+            ctype = (r.headers.get("content-type") or "").lower()
+            if ctype and not any(k in ctype for k in ("text", "html", "json", "xml")):
+                return ""
+            return r.read(max_bytes).decode("utf-8", "replace")
+    except Exception:
+        return ""
+
+
+def _keep_email(addr):
+    a = (addr or "").strip().strip(".,;:<>()[]'\"").lower()
+    if not a or "@" not in a or len(a) > 120:
+        return ""
+    if a.endswith((".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".css", ".js")):
+        return ""
+    if a.startswith(("u003", "xn--")) or "@2x" in a or "@3x" in a:
+        return ""
+    dom = a.rsplit("@", 1)[-1]
+    if dom in EMAIL_IGNORE_DOMAINS or dom.endswith(".wixpress.com"):
+        return ""
+    if "." not in dom:
+        return ""
+    return a
+
+
+def published_emails(domain, cap=40):
+    """Addresses the domain itself publishes: DMARC, security.txt, contact pages.
+
+    Every address keeps the source it came from. Nothing is guessed and an empty
+    answer is a normal answer, not an error."""
+    if not domain:
+        return _block("invalid", "no domain")
+    found, order, notes, web_contacts = {}, [], [], []
+
+    def add(addr, source):
+        a = _keep_email(addr)
+        if not a:
+            return
+        if a not in found:
+            found[a] = source
+            order.append(a)
+        elif source not in found[a]:
+            found[a] = found[a] + ", " + source
+
+    # 1. the DMARC record the domain publishes for itself
+    try:
+        values, _err, _exists = _txt("_dmarc." + domain)
+        for txt in values or []:
+            for part in re.findall(r"(?:rua|ruf)=([^;]+)", str(txt), re.I):
+                for item in part.split(","):
+                    item = item.strip()
+                    if item.lower().startswith("mailto:"):
+                        add(item[7:].split("!")[0], "DMARC record")
+    except Exception as e:
+        notes.append("DMARC: %s" % e)
+
+    # 2. security.txt, both locations
+    for path in SECURITY_TXT_PATHS:
+        body = _plain_get("https://%s%s" % (domain, path))
+        if not body:
+            continue
+        hit = False
+        for line in body.splitlines():
+            low = line.lower().lstrip()
+            if not low.startswith(("contact:", "acknowledgments:")):
+                continue
+            for item in re.findall(r"mailto:[^\s,;<>\"']+", line, re.I):
+                add(item[7:], "security.txt")
+                hit = True
+            for item in re.findall(r"https?://[^\s,;<>\"']+", line, re.I):
+                if item not in web_contacts:
+                    web_contacts.append(item)
+        if hit:
+            break
+
+    # 3. the pages a site publishes its own contact details on
+    pages = []
+
+    def fetch(path):
+        return path, _plain_get("https://%s%s" % (domain, path), timeout=8)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+        for path, body in ex.map(fetch, CONTACT_PATHS):
+            if body:
+                pages.append(path)
+                for item in re.findall(r"mailto:([^\s,;<>\"'?&]+)", body, re.I):
+                    add(urllib.parse.unquote(item), "contact page %s" % path)
+                for item in EMAIL_RE.findall(body):
+                    add(item, "contact page %s" % path)
+
+    if not pages:
+        notes.append("no page answered over https")
+    return {"status": "ok", "ok": True, "error": "", "data": {
+        "emails": [{"address": a, "source": found[a]} for a in order[:cap]],
+        "count": len(order), "shown": min(len(order), cap),
+        "pages_checked": len(pages), "web_contacts": web_contacts[:3],
+        "note": "; ".join(notes[:2])}}
+
+
+def _email_lines(e):
+    lines = ["", "PUBLISHED EMAILS"]
+    if not e.get("ok"):
+        lines.append("  unavailable: %s" % (e.get("error") or e.get("status")))
+        return lines
+    x = e["data"]
+    if not x.get("count"):
+        lines.append("  not found: no address published in DMARC, security.txt or the contact pages")
+    else:
+        lines.append("  %d address(es) the domain publishes itself" % x["count"])
+        for row in x.get("emails") or []:
+            lines.append("    %-42s %s" % (row["address"], row["source"]))
+        if x["count"] > x.get("shown", 0):
+            lines.append("    ... %d more not shown" % (x["count"] - x["shown"]))
+    for url in x.get("web_contacts") or []:
+        lines.append("  web    : security.txt points to a form, not an address: %s" % url)
+    lines.append("  pages  : %d checked over https" % x.get("pages_checked", 0))
+    if x.get("note"):
+        lines.append("  note   : %s" % x["note"])
+    return lines
+
+
 # ------------------------------------------------------------------- combined
 def check(text):
     domain = clean_domain(text)
@@ -881,6 +1022,7 @@ def check(text):
         "http": lambda: http_check(domain),
         "hosting": lambda: hosting(domain),
         "ct": lambda: ct_subdomains(domain),
+        "emails": lambda: published_emails(domain),
     }
     out = {"query": (text or "").strip(), "domain": domain}
 
@@ -981,6 +1123,7 @@ def as_text(r):
     lines.extend(_http_lines(r.get("http") or _block("unavailable", "not run")))
     lines.extend(_hosting_lines(r.get("hosting") or _block("unavailable", "not run")))
     lines.extend(_ct_lines(r.get("ct") or _block("unavailable", "not run")))
+    lines.extend(_email_lines(r.get("emails") or _block("unavailable", "not run")))
     return "\n".join(lines)
 
 
