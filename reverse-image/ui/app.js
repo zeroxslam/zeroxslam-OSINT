@@ -186,3 +186,30 @@ $('#export').addEventListener('click', () => {
   a.download = 'checklink-reverse-' + Date.now() + '.json';
   a.click();
 });
+
+// Result links open in Firefox, always, whatever browser shows this page.
+async function openInFirefox(href) {
+  try {
+    const r = await fetch('/api/open', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ url: href }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (j && j.ok) return;
+    throw new Error(j && j.error ? j.error : 'open failed');
+  } catch (e) {
+    $('#notes').innerHTML = `<div class="note">مش قادر يفتح اللينك في فايرفوكس (${e.message}). اللينك اتفتح في المتصفح الحالي.</div>`;
+    $('#notes').classList.remove('hidden');
+    window.open(href, '_blank', 'noopener');
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a.link');
+  if (!a) return;
+  const href = a.getAttribute('href');
+  if (!href) return;
+  e.preventDefault();
+  openInFirefox(href);
+});
