@@ -130,3 +130,7 @@ If `python` is not on PATH on Windows, use `py app.py`.
 
 MIT. See [LICENSE](LICENSE), which carries the original copyright notice and
 the Sherlock notice as well as this fork's.
+
+The site entries in `data.json` that were imported from **Maigret** keep
+Maigret's MIT terms: see [CREDITS.md](CREDITS.md) for what was taken, who wrote
+it, and Maigret's full licence text with its copyright line.
