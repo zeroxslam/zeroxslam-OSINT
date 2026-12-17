@@ -8,73 +8,123 @@ both copyright notices and must travel with the code. Everything listed under
 "What is different from the original" is the work of **zeroxslam**;
 everything else is the original author's.
 
-## Download and run (Linux, including Kali)
+## Install and run (Linux, including Kali)
 
-The repository is private, so `git clone` will keep asking for a token. Open
-the repository page, press **Code**, then **Download ZIP**, and unpack it.
+Two tools live in this repository: the Python OSINT app at the root, and the
+reverse-image tool in `reverse-image/`. Install and run them in the order below.
+Each step says what you should see before you move on.
 
-Then, from inside the unpacked folder:
+**1. Get the code**
+
+The repository is private, so `git clone` will keep asking for a token. Open the
+repository page, press **Code**, then **Download ZIP**, and unpack it.
+
+You should have a folder that holds `app.py` and a `reverse-image` folder. Every
+step below is run from inside that folder unless the step says otherwise.
+
+**2. Install the Python app's requirements**
 
 ```
+cd zeroxslam-OSINT
 sudo apt install -y python3-tk
 pip install --break-system-packages -r requirements.txt
-python3 app.py
 ```
 
 `--break-system-packages` is needed because Kali marks its system Python as
 externally managed and refuses a plain `pip install`. These steps install into
-the system Python on purpose, with no virtual environment, so the app starts
-with a plain `python3 app.py`.
+the system Python on purpose, with no virtual environment, so the app starts with
+a plain `python3 app.py`.
 
-That is the whole thing: download, install, run. The Windows commands are
-further down.
+You should see pip finish with no `error:` line in the output.
 
-## Reverse image search (Kali / Linux)
+**3. Run the Python app**
 
-`reverse-image/` is a second tool in this repo: it takes an image, asks seven free
-reverse-image engines where that image appears, and reads the account behind each
-hit. It runs locally only: the image goes to the engines themselves, and nothing
-is stored on any server of ours.
+```
+python3 app.py
+```
 
-Requirements:
+A desktop window opens with the lookup tabs. Keep the terminal open: closing it,
+or pressing Ctrl+C in it, closes the app.
 
-- **Node.js 20 or newer** and **npm**
-- **Chromium** (the tool drives it in the background)
+**4. Install Node.js and Chromium (for the reverse-image tool)**
 
-```bash
+The Python app does not need these. The reverse-image tool does.
+
+```
 sudo apt update
 sudo apt install -y nodejs npm chromium
-node -v      # must be v20 or newer
+node -v
 ```
 
-Chromium installs **alongside** Firefox. It does not replace it, does not change
-it, and does not touch its profile, settings or data. Firefox stays your default
-browser; to confirm that:
+`node -v` must print `v20` or newer. If it prints a lower version, stop here and
+install Node 20 before going further.
 
-```bash
+Chromium installs alongside Firefox. It does not replace it, does not change it,
+and does not touch its profile, settings or data: the reverse-image tool drives it
+in the background, and Firefox stays your browser. To make sure Firefox is still
+the default:
+
+```
 xdg-settings set default-web-browser firefox.desktop
-xdg-settings get default-web-browser   # should print firefox.desktop
+xdg-settings get default-web-browser
 ```
 
-Install and run:
+The second command should print `firefox.desktop`.
 
-```bash
+**5. Install the reverse-image tool's dependencies**
+
+```
 cd reverse-image
 npm install
+```
+
+You should see a line like `added 85 packages`. The exact number can differ.
+
+**6. Run the reverse-image tool**
+
+```
 npm start
 ```
 
-Then open <http://127.0.0.1:8765> in Firefox, upload an image, and press the
-search button.
+You should see:
 
-If Google Lens or TinEye show a verification page instead of results, run it with
-a visible browser:
+```
+CheckLink reverse image search: http://127.0.0.1:8765
+```
 
-```bash
+Keep the terminal open. In Firefox open <http://127.0.0.1:8765>, drop an image on
+the page, and press the search button.
+
+**7. If Google Lens or TinEye ask for verification**
+
+Some networks make those two engines show a "verify you are human" page instead of
+results. Stop the tool and start it with a visible browser:
+
+```
 HEADLESS=0 npm start
 ```
 
-Full install notes in Arabic: [`reverse-image/README.md`](reverse-image/README.md).
+A Chromium window opens, and you can watch and click what it does. Results still
+land on the page at <http://127.0.0.1:8765>.
+
+### Where the two tools differ
+
+|  | Python OSINT app | reverse-image tool |
+| --- | --- | --- |
+| Folder | repository root | `reverse-image/` |
+| Installed with | `python3-tk` and `requirements.txt` | `npm install` |
+| Needs | Python 3.10 or newer | Node.js 20 or newer, Chromium |
+| Started with | `python3 app.py` | `npm start` |
+| Used in | its own desktop window | Firefox at <http://127.0.0.1:8765> |
+| Stops with | closing the window, or Ctrl+C | Ctrl+C in its terminal |
+
+They share no ports and no files, so both can run at the same time in two
+terminals.
+
+Full install notes for the reverse-image tool in Arabic: [`reverse-image/README.md`](reverse-image/README.md).
+
+Windows: only the Python app is covered there; its commands are in **How to run
+it (Windows)** below.
 
 ## What it is
 
@@ -124,17 +174,10 @@ A desktop app for finding where a person or a handle appears online.
 `icon.ico` and the `icons/` folder are optional; without them the app draws its
 own badges.
 
-## How to run it
+## How to run it (Windows)
 
-It is launched from a terminal. There is no installer.
-
-**Linux / macOS:**
-
-```
-sudo apt install -y python3-tk
-pip install --break-system-packages -r requirements.txt
-python3 app.py
-```
+On Linux and Kali, everything is in **Install and run** above. The Python app is
+launched from a terminal; there is no installer.
 
 **Windows (PowerShell or cmd), from the folder that holds the files:**
 
@@ -144,6 +187,8 @@ python app.py
 ```
 
 If `python` is not on PATH on Windows, use `py app.py`.
+
+The reverse-image tool is documented for Linux only.
 
 ## What has actually been run
 
