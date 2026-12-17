@@ -126,6 +126,23 @@ If `python` is not on PATH on Windows, use `py app.py`.
   <https://github.com/sherlock-project/sherlock>
 - Modifications and additions: zeroxslam
 
+## First run: calibrate the site list
+
+`data.json` carries sites that were imported from Maigret and have never been
+checked from your own network. Run this once, from the folder, before using the
+tool:
+
+```
+python calibrate_sites.py
+```
+
+It asks every unverified site about a username that cannot exist, and removes
+any site that answers "found" for that impossible name (it lies), any that
+refuses or times out, and any that answers with a script shell. What survives
+loses the `unverified` mark, so a later "not found" from it means something.
+It edits `data.json` in place. Expect roughly 3 to 6 minutes for the whole list
+on a home connection, and run it again whenever the list changes.
+
 ## License
 
 MIT. See [LICENSE](LICENSE), which carries the original copyright notice and

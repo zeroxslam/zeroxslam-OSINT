@@ -2914,6 +2914,9 @@ class App(ctk.CTk):
         self._set_icon()
 
         self.sites = self._load_sites()
+        # the count goes in the window title, so the list that actually loaded
+        # is visible without opening anything
+        self.title("%s  |  %d sites" % (APP_NAME, SITE_COUNT))
         self.q = queue.Queue()
         self.stop_evt = threading.Event()
         self.running = False
@@ -3622,13 +3625,21 @@ class App(ctk.CTk):
             except Exception:
                 return (kind, pkey, uname, (name, info.get("url", "").format(uname), "error"))
 
+        # Jobs go in batches, not all at once: submitting four thousand
+        # futures to a hundred and twenty workers starves the submitting
+        # thread of the GIL, and the scan sits at 0 for half a minute before
+        # the first result arrives. A batch keeps every worker busy and the
+        # results flowing from the first second.
         pool = ThreadPoolExecutor(max_workers=n)
-        futs = [pool.submit(task, j) for j in jobs]
-        for f in as_completed(futs):
-            try:
-                self.q.put(("result", f.result()))
-            except Exception:
-                self.q.put(("result", None))
+        batch = max(n * 4, 50)
+        for start in range(0, len(jobs), batch):
+            chunk = jobs[start:start + batch]
+            futs = [pool.submit(task, j) for j in chunk]
+            for f in as_completed(futs):
+                try:
+                    self.q.put(("result", f.result()))
+                except Exception:
+                    self.q.put(("result", None))
         pool.shutdown(wait=False)
         self.q.put(("done", None))
 

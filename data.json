@@ -1593,12 +1593,6 @@
   "urlMain": "https://nothing.community/",
   "username_claimed": "Carl"
  },
- "Nyaa.si": {
-  "errorType": "status_code",
-  "url": "https://nyaa.si/user/{}",
-  "urlMain": "https://nyaa.si/",
-  "username_claimed": "blue"
- },
  "ObservableHQ": {
   "errorType": "message",
   "errorMsg": "Page not found",
@@ -5467,15 +5461,6 @@
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
  },
- "MeetMe": {
-  "url": "https://www.meetme.com/{}",
-  "urlMain": "https://www.meetme.com/",
-  "username_claimed": "blue",
-  "errorType": "response_url",
-  "errorUrl": "https://www.meetme.com/",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
  "shor.by": {
   "url": "https://shor.by/{}",
   "urlMain": "https://shor.by",
@@ -5564,21 +5549,6 @@
   "errorType": "message",
   "errorMsg": [
    "Страница не найдена"
-  ],
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
- "Tagged": {
-  "url": "http://www.tagged.com/{}",
-  "urlMain": "http://www.tagged.com",
-  "username_claimed": "chanelthebagg",
-  "errorType": "message",
-  "errorMsg": [
-   "lastName",
-   "birthDay",
-   "firstName",
-   "birth_day",
-   "Email"
   ],
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
@@ -11941,5 +11911,6248 @@
   "errorType": "status_code",
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
+ },
+ "Coddy": {
+  "url": "https://coddy.tech/user/{}",
+  "urlMain": "https://coddy.tech",
+  "username_claimed": "loc210z",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "404 - Page not found"
+  ]
+ },
+ "Juejin": {
+  "url": "https://juejin.cn/user/{}",
+  "urlMain": "https://juejin.cn/",
+  "username_claimed": "1556564194374926",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"user_id\":\"0\""
+  ],
+  "regexCheck": "^[0-9]+$",
+  "urlProbe": "https://api.juejin.cn/user_api/v1/user/get?user_id={}"
+ },
+ "NetEase Music": {
+  "url": "https://music.163.com/user/home?id={}",
+  "urlMain": "https://music.163.com/",
+  "username_claimed": "1",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "{\"code\":404}"
+  ],
+  "regexCheck": "^[0-9]+$",
+  "urlProbe": "https://music.163.com/api/v1/user/detail/{}"
+ },
+ "Bilibili": {
+  "url": "https://space.bilibili.com/{}",
+  "urlMain": "https://www.bilibili.com/",
+  "username_claimed": "2",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "啥都木有"
+  ],
+  "regexCheck": "^[1-9][0-9]{0,14}$",
+  "urlProbe": "https://api.bilibili.com/x/web-interface/card?mid={}"
+ },
+ "Facebook": {
+  "url": "https://www.facebook.com/{}",
+  "urlMain": "https://www.facebook.com/",
+  "username_claimed": "zuck",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "rsrcTags"
+  ],
+  "regexCheck": "^[a-zA-Z0-9_\\.]{3,49}(?<!\\.com|\\.org|\\.net)$"
+ },
+ "Mozilla Support": {
+  "url": "https://support.mozilla.org/en-US/user/{}/",
+  "urlMain": "https://support.mozilla.org",
+  "username_claimed": "derekmarable",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   ">Page Not Found</h1>",
+   "error-page",
+   "sumo-page-intro",
+   "search-results-visible page-not-found",
+   "search-empty"
+  ]
+ },
+ "Google Plus (archived)": {
+  "url": "https://web.archive.org/web/*/plus.google.com/{}*",
+  "urlMain": "https://plus.google.com",
+  "username_claimed": "117522081019092547227",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "[]"
+  ],
+  "urlProbe": "https://web.archive.org/web/timemap/?url=http%3A%2F%2Fplus.google.com%2F{}&matchType=prefix&collapse=urlkey&output=json&fl=original%2Cmimetype%2Ctimestamp%2Cendtimestamp%2Cgroupcount%2Cuniqcount&filter=!statuscode%3A%5B45%5D..&limit=100000&_=1624789582128"
+ },
+ "Weibo": {
+  "url": "https://weibo.com/n/{}",
+  "urlMain": "https://weibo.com",
+  "username_claimed": "clairekuo",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "该昵称当前没有人使用"
+  ],
+  "urlProbe": "https://weibo.com/ajax/profile/info?screen_name={}"
+ },
+ "Ebay": {
+  "url": "https://www.ebay.com/usr/{}",
+  "urlMain": "https://www.ebay.com/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<svg role=\"img\" class=\"icon icon--attention-filled-small\""
+  ]
+ },
+ "StackOverflow": {
+  "url": "https://stackoverflow.com/users/filter?search={}",
+  "urlMain": "https://stackoverflow.com",
+  "username_claimed": "maigret",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"items\":[]"
+  ],
+  "urlProbe": "https://api.stackexchange.com/2.3/users?order=desc&sort=name&inname={}&site=stackoverflow"
+ },
+ "Blogger (by GAIA id)": {
+  "url": "https://www.blogger.com/profile/{}",
+  "urlMain": "https://www.blogger.com",
+  "username_claimed": "13443539735657463047",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "TripAdvisor": {
+  "url": "https://tripadvisor.com/members/{}",
+  "urlMain": "https://tripadvisor.com/",
+  "username_claimed": "blue",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "This page is on vacation…"
+  ]
+ },
+ "Zenodo": {
+  "url": "https://zenodo.org/search?q=metadata.creators.person_or_org.name%3A%22{}%22&l=list&p=1&s=10&sort=bestmatch",
+  "urlMain": "https://zenodo.org/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"hits\": [], \"total\": 0"
+  ],
+  "urlProbe": "https://zenodo.org/api/records?q=metadata.creators.person_or_org.name%3A%22{}%22&size=5&sort=bestmatch"
+ },
+ "figshare": {
+  "url": "https://figshare.com/search?q={}",
+  "urlMain": "https://figshare.com/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "[]"
+  ],
+  "urlProbe": "https://api.figshare.com/v2/articles/search"
+ },
+ "DataCite": {
+  "url": "https://commons.datacite.org/?query=creators.name:{}",
+  "urlMain": "https://datacite.org/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"data\":[]"
+  ],
+  "urlProbe": "https://api.datacite.org/dois?query=creators.name:{}&page[size]=5"
+ },
+ "Dryad": {
+  "url": "https://datadryad.org/search?q={}",
+  "urlMain": "https://datadryad.org/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"stash:datasets\":[]"
+  ],
+  "urlProbe": "https://datadryad.org/api/v2/search?q={}&per_page=5"
+ },
+ "OpenAIRE": {
+  "url": "https://explore.openaire.eu/search/find?keyword={}",
+  "urlMain": "https://explore.openaire.eu/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"results\" : null"
+  ],
+  "urlProbe": "https://api.openaire.eu/search/researchProducts?author={}&format=json&size=5"
+ },
+ "Bible.com": {
+  "url": "https://www.bible.com/users/{}",
+  "urlMain": "https://www.bible.com/",
+  "username_claimed": "john",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "YandexMarket": {
+  "url": "https://market.yandex.ru/user/{}",
+  "urlMain": "https://market.yandex.ru/",
+  "username_claimed": "6j2uh4rhp5d9gqgbynaqy2p75m",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "//yastatic.net/market-export/_/i/zero-state/404.svg"
+  ]
+ },
+ "Freepik": {
+  "url": "https://www.freepik.com/author/{}",
+  "urlMain": "https://www.freepik.com",
+  "username_claimed": "freepik",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Quora": {
+  "url": "https://www.quora.com/profile/{}",
+  "urlMain": "https://www.quora.com/",
+  "username_claimed": "Matt-Riggsby",
+  "errorType": "response_url",
+  "unverified": true,
+  "errorUrl": "https://www.quora.com/profile/{username}"
+ },
+ "Kickstarter": {
+  "url": "https://www.kickstarter.com/profile/{}",
+  "urlMain": "https://www.kickstarter.com",
+  "username_claimed": "zhovner",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Armchairgm": {
+  "url": "https://armchairgm.fandom.com/wiki/User:{}",
+  "urlMain": "https://armchairgm.fandom.com/",
+  "username_claimed": "red",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"missing\""
+  ],
+  "urlProbe": "https://armchairgm.fandom.com/api.php?action=query&list=users&ususers={}&format=json"
+ },
+ "BleachFandom": {
+  "url": "https://bleach.fandom.com/ru/wiki/%D0%A3%D1%87%D0%B0%D1%81%D1%82%D0%BD%D0%B8%D0%BA:{}",
+  "urlMain": "https://bleach.fandom.com/ru",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"missing\""
+  ],
+  "urlProbe": "https://bleach.fandom.com/api.php?action=query&list=users&ususers={}&format=json"
+ },
+ "FandomCommunityCentral": {
+  "url": "https://community.fandom.com/wiki/User:{}",
+  "urlMain": "https://community.fandom.com",
+  "username_claimed": "Red",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"missing\""
+  ],
+  "urlProbe": "https://community.fandom.com/api.php?action=query&list=users&ususers={}&format=json"
+ },
+ "Zhihu": {
+  "url": "https://www.zhihu.com/api/v4/members/{}",
+  "urlMain": "https://www.zhihu.com/",
+  "username_claimed": "kaifulee",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "用户不存在"
+  ]
+ },
+ "VNOJ": {
+  "url": "https://oj.vnoi.info/user/{}",
+  "urlMain": "https://oj.vnoi.info/",
+  "username_claimed": "marvinthang",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "NPM-Package": {
+  "url": "https://www.npmjs.com/package/{}",
+  "urlMain": "https://www.npmjs.com/",
+  "username_claimed": "blue",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "My.Mail.ru@OK": {
+  "url": "https://my.mail.ru/ok/{}",
+  "urlMain": "https://my.mail.ru/",
+  "username_claimed": "524140807468",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "mm-profile_not-found_content",
+   "<title>Мой Мир@Mail.Ru</title>"
+  ]
+ },
+ "PerfectWorld": {
+  "url": "https://pw.mail.ru/member.php?username={}",
+  "urlMain": "https://pw.mail.ru",
+  "username_claimed": "Wedm",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>Perfect World</title>"
+  ]
+ },
+ "PeopleIgn": {
+  "url": "https://people.ign.com/{}",
+  "urlMain": "https://people.ign.com/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "title>IGN Error 404 - Not Found</title>"
+  ]
+ },
+ "Diveforum": {
+  "url": "https://diveforum.spb.ru/profile.php?mode=viewprofile&u={}",
+  "urlMain": "https://diveforum.spb.ru/",
+  "username_claimed": "red",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Извините"
+  ],
+  "regexCheck": "^[^\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff]+$"
+ },
+ "Fiverr": {
+  "url": "https://www.fiverr.com/{}",
+  "urlMain": "https://www.fiverr.com/",
+  "username_claimed": "blue",
+  "errorType": "response_url",
+  "unverified": true,
+  "errorUrl": "https://www.fiverr.com/"
+ },
+ "iStock": {
+  "url": "https://www.istockphoto.com/ru/portfolio/{}",
+  "urlMain": "https://www.istockphoto.com",
+  "username_claimed": "leowilde",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "subheading"
+  ]
+ },
+ "500px": {
+  "url": "https://500px.com/p/{}",
+  "urlMain": "https://500px.com/",
+  "username_claimed": "iansobolev",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"getUser\":null"
+  ],
+  "urlProbe": "https://api-neo.500px.com/graphql"
+ },
+ "Figma": {
+  "url": "https://www.figma.com/@{}",
+  "urlMain": "https://www.figma.com/",
+  "username_claimed": "blue",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>Figma</title>"
+  ]
+ },
+ "YandexZenChannel": {
+  "url": "https://dzen.ru/channel/{}",
+  "urlMain": "https://dzen.ru",
+  "username_claimed": "tema",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   ".zen-ui-page-404"
+  ]
+ },
+ "djskt.lnk.to": {
+  "url": "https://djskt.lnk.to/{}",
+  "urlMain": "https://djskt.lnk.to",
+  "username_claimed": "LoveDontFadeTW",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "No page with this URL exists"
+  ]
+ },
+ "Geeksfor Geeks": {
+  "url": "https://www.geeksforgeeks.org/profile/{}",
+  "urlMain": "https://www.geeksforgeeks.org/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>undefined   | GeeksforGeeks Profile"
+  ]
+ },
+ "Diigo": {
+  "url": "https://www.diigo.com/interact_api/load_profile_info?name={}",
+  "urlMain": "https://www.diigo.com/",
+  "username_claimed": "markmark",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "{}"
+  ]
+ },
+ "Dreamstime": {
+  "url": "https://www.dreamstime.com/{}_info",
+  "urlMain": "https://www.dreamstime.com",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Metacritic": {
+  "url": "https://www.metacritic.com/user/{}",
+  "urlMain": "https://www.metacritic.com/",
+  "username_claimed": "blue",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^(?![-_])[A-Za-z0-9-_]{3,15}$"
+ },
+ "TVTropes": {
+  "url": "https://tvtropes.org/pmwiki/pmwiki.php/Tropers/{}",
+  "urlMain": "https://tvtropes.org",
+  "username_claimed": "Chabal2",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^[^\\.]+$"
+ },
+ "linuxfoundation": {
+  "url": "https://forum.linuxfoundation.org/profile/{}",
+  "urlMain": "https://forum.linuxfoundation.org",
+  "username_claimed": "chap92",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "beacons.ai": {
+  "url": "https://beacons.ai/{}",
+  "urlMain": "https://beacons.ai",
+  "username_claimed": "pasteljellies",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "https://beacons.ai/bw_logo_full.png"
+  ]
+ },
+ "Giantbomb": {
+  "url": "https://www.giantbomb.com/profile/{}",
+  "urlMain": "https://www.giantbomb.com",
+  "username_claimed": "green",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "iNaturalist": {
+  "url": "https://www.inaturalist.org/people/{}",
+  "urlMain": "https://www.inaturalist.org",
+  "username_claimed": "kueda",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://api.inaturalist.org/v1/users/{}"
+ },
+ "Pluralsight": {
+  "url": "https://app.pluralsight.com/profile/author/{}",
+  "urlMain": "https://app.pluralsight.com",
+  "username_claimed": "adam-crahen",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>Not available | Profile</title>",
+   "renderErrorPage(404)"
+  ]
+ },
+ "jAlbum.net": {
+  "url": "https://{}.jalbum.net/",
+  "urlMain": "https://jalbum.net",
+  "username_claimed": "laza",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^[^\\.]+$"
+ },
+ "MuffinGroup": {
+  "url": "https://forum.muffingroup.com/betheme/profile/{}",
+  "urlMain": "https://forum.muffingroup.com",
+  "username_claimed": "charlie27",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "CreativeMarket": {
+  "url": "https://creativemarket.com/users/{}",
+  "urlMain": "https://creativemarket.com/",
+  "username_claimed": "blue",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Whoomp, there it isn't...",
+   "It looks like the page you’re looking for is no longer available. "
+  ]
+ },
+ "Metal-archives": {
+  "url": "https://www.metal-archives.com/users/{}",
+  "urlMain": "https://www.metal-archives.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "User not found"
+  ]
+ },
+ "AnimeNewsNetwork": {
+  "url": "https://www.animenewsnetwork.com/bbs/phpBB2/profile.php?mode=viewprofile&u={}",
+  "urlMain": "https://www.animenewsnetwork.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Could not find expected value in database"
+  ]
+ },
+ "AlternativeTo": {
+  "url": "https://alternativeto.net/user/{}",
+  "urlMain": "https://alternativeto.net/",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^[^\\.]+$"
+ },
+ "LiverpoolFC": {
+  "url": "https://forums.liverpoolfc.com/members/?username={}",
+  "urlMain": "https://forums.liverpoolfc.com",
+  "username_claimed": "jannno",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "This user has not registered and therefore does not have a profile to view."
+  ]
+ },
+ "Nintendo Life": {
+  "url": "https://www.nintendolife.com/users/{}",
+  "urlMain": "https://www.nintendolife.com/",
+  "username_claimed": "goku",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "ModDB": {
+  "url": "https://www.moddb.com/members/{}",
+  "urlMain": "https://www.moddb.com/",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "steamdb.info": {
+  "url": "https://steamdb.info/calculator/{}",
+  "urlMain": "https://steamdb.info",
+  "username_claimed": "76561197978866368",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "error-page",
+   " Error 404"
+  ]
+ },
+ "domestika.org": {
+  "url": "https://www.domestika.org/{}",
+  "urlMain": "https://www.domestika.org",
+  "username_claimed": "zenzuke",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Start.me": {
+  "url": "https://start.me/u/{}",
+  "urlMain": "https://start.me",
+  "username_claimed": "technisette",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>Page not found</title>"
+  ]
+ },
+ "PlanetMinecraft": {
+  "url": "https://www.planetminecraft.com/member/{}",
+  "urlMain": "https://www.planetminecraft.com",
+  "username_claimed": "red",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Hmm, it seems that you've come across an invalid username",
+   "404 Not Found",
+   "Member Not Found"
+  ]
+ },
+ "lnk.bio": {
+  "url": "https://lnk.bio/{}",
+  "urlMain": "https://lnk.bio",
+  "username_claimed": "tamirawill",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Not Found - Lnk.Bio"
+  ]
+ },
+ "Nairaland Forum": {
+  "url": "https://www.nairaland.com/{}",
+  "urlMain": "https://www.nairaland.com/",
+  "username_claimed": "red",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "404: Page Not Found."
+  ]
+ },
+ "Aptoide": {
+  "url": "https://{}.en.aptoide.com/",
+  "urlMain": "https://en.aptoide.com/",
+  "username_claimed": "kodi",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^[^\\.]+$"
+ },
+ "Empowher": {
+  "url": "https://www.empowher.com/users/{}",
+  "urlMain": "https://www.empowher.com",
+  "username_claimed": "susanc",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Fotki": {
+  "url": "https://members.fotki.com/{}/about/",
+  "urlMain": "https://fotki.com",
+  "username_claimed": "BambooMary",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "'404 - Member Not Found'"
+  ]
+ },
+ "Picsart": {
+  "url": "https://picsart.com/u/{}",
+  "urlMain": "https://picsart.com/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "user_not_found"
+  ],
+  "urlProbe": "https://api.picsart.com/users/show/{}.json"
+ },
+ "VideoHive": {
+  "url": "https://videohive.net/user/{}",
+  "urlMain": "https://videohive.net",
+  "username_claimed": "theabbie",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Page Not Found | VideoHive"
+  ]
+ },
+ "Proza.ru": {
+  "url": "https://www.proza.ru/avtor/{}",
+  "urlMain": "https://www.proza.ru/",
+  "username_claimed": "gpola",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Автор не найден"
+  ],
+  "regexCheck": "^[^\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff]+$"
+ },
+ "Niftygateway": {
+  "url": "https://niftygateway.com/profile/{}",
+  "urlMain": "https://api.niftygateway.com",
+  "username_claimed": "admin",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "not_found",
+   " User profile not located in our system."
+  ],
+  "urlProbe": "https://api.niftygateway.com/user/profile-and-offchain-nifties-by-url/?profile_url={}"
+ },
+ "FIFA FORUMS": {
+  "url": "https://fifaforums.easports.com/en/profile/discussions/{}",
+  "urlMain": "https://fifaforums.easports.com/",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Depop": {
+  "url": "https://www.depop.com/{}",
+  "urlMain": "https://www.depop.com",
+  "username_claimed": "blue",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "invalidUrlError__message"
+  ]
+ },
+ "LyricsTranslate": {
+  "url": "https://lyricstranslate.com/sco/translator/{}",
+  "urlMain": "https://lyricstranslate.com",
+  "username_claimed": "charming43",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Page not found | Lyrics Translate"
+  ]
+ },
+ "Stihi.ru": {
+  "url": "https://www.stihi.ru/avtor/{}",
+  "urlMain": "https://www.stihi.ru/",
+  "username_claimed": "blue",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Автор не найден"
+  ],
+  "regexCheck": "^[^\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff]+$"
+ },
+ "Guru": {
+  "url": "https://www.guru.com/freelancers/{}",
+  "urlMain": "https://www.guru.com",
+  "username_claimed": "longhui-zhao",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Guru.com - Page Not Found",
+   "Guru.com - Content Deleted"
+  ]
+ },
+ "Gribnikikybani": {
+  "url": "https://gribnikikybani.mybb.ru/search.php?action=search&keywords=&author={}",
+  "urlMain": "https://gribnikikybani.mybb.ru",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "По вашему запросу ничего не найдено."
+  ]
+ },
+ "AdvancedCustomFields": {
+  "url": "https://support.advancedcustomfields.com/forums/users/{}",
+  "urlMain": "https://support.advancedcustomfields.com/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Sorry, page not found"
+  ]
+ },
+ "PushSquare": {
+  "url": "http://www.pushsquare.com/users/{}",
+  "urlMain": "http://www.pushsquare.com",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "NetworkInformatica": {
+  "url": "https://network.informatica.com/people/{}",
+  "urlMain": "https://network.informatica.com",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "MirTesen": {
+  "url": "https://mirtesen.ru/people/{}/profile",
+  "urlMain": "https://mirtesen.ru",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "По Вашему запросу ничего не найдено"
+  ]
+ },
+ "Otzovik": {
+  "url": "https://otzovik.com/profile/{}",
+  "urlMain": "https://otzovik.com/",
+  "username_claimed": "blue",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Lomography": {
+  "url": "https://www.lomography.com/homes/{}",
+  "urlMain": "https://www.lomography.com",
+  "username_claimed": "hetkimies",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>404 · Lomography</title>"
+  ]
+ },
+ "Weedmaps": {
+  "url": "https://weedmaps.com/brands/{}",
+  "urlMain": "https://weedmaps.com",
+  "username_claimed": "adams",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title data-next-head=\"\">Find Marijuana Dispensaries, Brands, Delivery, Deals"
+  ]
+ },
+ "Neoseeker": {
+  "url": "https://www.neoseeker.com/members/{}/",
+  "urlMain": "https://www.neoseeker.com",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "N4g": {
+  "url": "https://n4g.com/user/home/{}",
+  "urlMain": "https://n4g.com/",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Liberapay": {
+  "url": "https://liberapay.com/{}",
+  "urlMain": "https://liberapay.com",
+  "username_claimed": "geekyretronerds",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "The requested page could not be found"
+  ]
+ },
+ "Huntingnet": {
+  "url": "https://www.huntingnet.com/forum/members/{}.html",
+  "urlMain": "https://www.huntingnet.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "This user has not registered and therefore does not have a profile to view."
+  ]
+ },
+ "Trinixy": {
+  "url": "https://trinixy.ru/user/{}/",
+  "urlMain": "https://trinixy.ru",
+  "username_claimed": "green",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Vivino": {
+  "url": "https://www.vivino.com/users/{}",
+  "urlMain": "https://www.vivino.com/",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://api.vivino.com/users/{}"
+ },
+ "Librusec": {
+  "url": "https://lib.rus.ec/user/{}",
+  "urlMain": "https://lib.rus.ec",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "/a/300686",
+   "/a/280282"
+  ]
+ },
+ "Acomics": {
+  "url": "https://acomics.ru/-{}",
+  "urlMain": "https://acomics.ru",
+  "username_claimed": "Garage",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Avforums": {
+  "url": "https://www.avforums.com/members/?username={}",
+  "urlMain": "https://www.avforums.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "The specified member cannot be found."
+  ]
+ },
+ "TrueAchievements": {
+  "url": "https://www.trueachievements.com/gamer/{}",
+  "urlMain": "https://www.trueachievements.com",
+  "username_claimed": "metallicafan459",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Garden": {
+  "url": "https://garden.org/users/profile/{}/",
+  "urlMain": "https://garden.org",
+  "username_claimed": "Maynehockeym",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>Member List - Garden.org</title>"
+  ]
+ },
+ "Cont": {
+  "url": "https://cont.ws/@{}",
+  "urlMain": "https://cont.ws",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Justlanded": {
+  "url": "https://community.justlanded.com/en/profile/{}",
+  "urlMain": "https://community.justlanded.com",
+  "username_claimed": "rahul-vaidya",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Physicsforums": {
+  "url": "https://www.physicsforums.com/members/?username={}",
+  "urlMain": "https://www.physicsforums.com",
+  "username_claimed": "zap",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "The specified member cannot be found"
+  ]
+ },
+ "picturepush.com": {
+  "url": "https://{}.picturepush.com/",
+  "urlMain": "https://picturepush.com",
+  "username_claimed": "yoskark",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   ".stage img"
+  ]
+ },
+ "Eksisozluk": {
+  "url": "https://eksisozluk.com/biri/{}",
+  "urlMain": "https://eksisozluk.com",
+  "username_claimed": "kartalbafilerrr",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "  <h1>böyle bir yazar yok</h1>\r"
+  ]
+ },
+ "cfd-online": {
+  "url": "https://www.cfd-online.com/Forums/members/{}.html",
+  "urlMain": "https://www.cfd-online.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>CFD Online Discussion Forums</title>"
+  ]
+ },
+ "Storycorps": {
+  "url": "https://archive.storycorps.org/user/{}/",
+  "urlMain": "https://archive.storycorps.org",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Page not found"
+  ]
+ },
+ "OP.GG [PUBG]": {
+  "url": "https://pubg.op.gg/user/{}",
+  "urlMain": "https://pubg.op.gg",
+  "username_claimed": "Kevin_CH",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "notFoundPlayer"
+  ]
+ },
+ "OP.GG [Valorant]": {
+  "url": "https://valorant.op.gg/api/player/search?keyword={}",
+  "urlMain": "https://valorant.op.gg",
+  "username_claimed": "rayquaza",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "[]"
+  ]
+ },
+ "Dou": {
+  "url": "https://dou.ua/users/{}",
+  "urlMain": "https://dou.ua/",
+  "username_claimed": "red",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Hr": {
+  "url": "https://www.hr.com/en/app/profile/{}",
+  "urlMain": "https://www.hr.com",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Pokecommunity": {
+  "url": "https://www.pokecommunity.com/members/?username={}",
+  "urlMain": "https://www.pokecommunity.com",
+  "username_claimed": "Spinosaurus",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Notable members"
+  ]
+ },
+ "Picuki": {
+  "url": "https://www.tikvib.com/profile/{}",
+  "urlMain": "https://www.tikvib.com/",
+  "username_claimed": "khaby.lame",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>Error 404</title>",
+   "<title>Error 500</title>"
+  ]
+ },
+ "1x": {
+  "url": "https://1x.com/{}",
+  "urlMain": "https://1x.com",
+  "username_claimed": "michaelafiresova",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "1x.com • In Pursuit of the Sublime",
+   " >404</div>"
+  ]
+ },
+ "Pling": {
+  "url": "https://www.pling.com/u/{}/",
+  "urlMain": "https://www.pling.com/",
+  "username_claimed": "blue",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "B17": {
+  "url": "https://www.b17.ru/{}",
+  "urlMain": "https://www.b17.ru/",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Filmow": {
+  "url": "https://filmow.com/usuario/{}",
+  "urlMain": "https://filmow.com/",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Nxp": {
+  "url": "https://community.nxp.com/t5/forums/searchpage/tab/user?advanced=false&auto_complete=false&q={}",
+  "urlMain": "https://community.nxp.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "No search results found."
+  ]
+ },
+ "dumskaya.net": {
+  "url": "https://dumskaya.net/user/{}/",
+  "urlMain": "https://dumskaya.net",
+  "username_claimed": "test",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>Пользователь Думская.net: asdffdsa</title>"
+  ]
+ },
+ "Infourok": {
+  "url": "https://infourok.ru/user/{}",
+  "urlMain": "https://infourok.ru",
+  "username_claimed": "artemeva-evgeniya-evgenevna",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "7ya": {
+  "url": "https://blog.7ya.ru/{}/",
+  "urlMain": "https://blog.7ya.ru",
+  "username_claimed": "trotter",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "club.7ya.ru": {
+  "url": "https://club.7ya.ru/{}/",
+  "urlMain": "https://club.7ya.ru",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "ManifoldMarkets": {
+  "url": "https://manifold.markets/{}",
+  "urlMain": "https://manifold.markets/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "404: Oops!",
+   "Less than 1% chance anything exists at this url."
+  ]
+ },
+ "TalkDrugabuse": {
+  "url": "https://talk.drugabuse.com/members/?username={}",
+  "urlMain": "https://talk.drugabuse.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "The specified member cannot be found"
+  ]
+ },
+ "PromptBase": {
+  "url": "https://promptbase.com/profile/{}",
+  "urlMain": "https://promptbase.com",
+  "username_claimed": "admin",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "NotFound"
+  ]
+ },
+ "Insanejournal": {
+  "url": "http://{}.insanejournal.com/profile",
+  "urlMain": "insanejournal.com",
+  "username_claimed": "blue",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>404 Not Found</title>",
+   "is not currently registered"
+  ]
+ },
+ "Fredmiranda": {
+  "url": "https://www.fredmiranda.com/forum/viewprofile.php?Action=viewprofile&username={}",
+  "urlMain": "https://www.fredmiranda.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<h1 class=\"fmpf-title\">Guest</h1>",
+   "<dt>User Status</dt><dd>Guest</dd>"
+  ]
+ },
+ "community.startupnation.com": {
+  "url": "https://community.startupnation.com/profile/{}",
+  "urlMain": "https://community.startupnation.com",
+  "username_claimed": "John122",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Default404"
+  ]
+ },
+ "operationsports": {
+  "url": "https://forums.operationsports.com/{}",
+  "urlMain": "https://forums.operationsports.com",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "BabyBlog.ru": {
+  "url": "https://www.babyblog.ru/user/{}",
+  "urlMain": "https://www.babyblog.ru/",
+  "username_claimed": "blue",
+  "errorType": "response_url",
+  "unverified": true,
+  "errorUrl": "https://www.babyblog.ru/"
+ },
+ "clarity.fm": {
+  "url": "https://clarity.fm/{}",
+  "urlMain": "https://clarity.fm",
+  "username_claimed": "theabbie",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "On Demand Business Advice</title"
+  ]
+ },
+ "Myinstants": {
+  "url": "https://www.myinstants.com/profile/{}/",
+  "urlMain": "https://www.myinstants.com",
+  "username_claimed": "john122",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<h2>Page not found</h2>"
+  ]
+ },
+ "Mybuilder": {
+  "url": "https://www.mybuilder.com/profile/{}",
+  "urlMain": "https://www.mybuilder.com",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Oper": {
+  "url": "https://www.oper.ru/visitors/info.php?t={}",
+  "urlMain": "https://www.oper.ru/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Нет такого пользователя"
+  ]
+ },
+ "Mywed": {
+  "url": "https://mywed.com/ru/photographer/{}/",
+  "urlMain": "https://mywed.com/ru",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>Страница не найдена</title>"
+  ]
+ },
+ "Krstarica": {
+  "url": "https://forum.krstarica.com/members/?username={}",
+  "urlMain": "https://forum.krstarica.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Traženi član nije pronađen. Molimo unesite puno ime člana i pokušajte ponovo."
+  ]
+ },
+ "Freelancehunt": {
+  "url": "https://freelancehunt.com/freelancer/{}.html",
+  "urlMain": "https://freelancehunt.com",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "awd.ru": {
+  "url": "https://forum.awd.ru/search.php?keywords=&terms=all&author={}",
+  "urlMain": "https://forum.awd.ru",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Подходящих тем или сообщений не найдено."
+  ]
+ },
+ "Icobench": {
+  "url": "https://icobench.com/u/{}",
+  "urlMain": "https://icobench.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Page not found - icobench.com"
+  ]
+ },
+ "ProfilesTigweb": {
+  "url": "https://profiles.tigweb.org/{}",
+  "urlMain": "https://profiles.tigweb.org",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "AfreecaTV": {
+  "url": "http://bjapi.afreecatv.com/api/{}/station",
+  "urlMain": "http://bjapi.afreecatv.com",
+  "username_claimed": "showsaovivo",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Blog does not exist."
+  ]
+ },
+ "Jetpunk": {
+  "url": "https://www.jetpunk.com/users/{}",
+  "urlMain": "https://www.jetpunk.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "404 File Not Found"
+  ]
+ },
+ "podolsk": {
+  "url": "https://forum.podolsk.ru/search.php?keywords=&terms=all&author={}",
+  "urlMain": "https://forum.podolsk.ru",
+  "username_claimed": "irina",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Подходящих тем или сообщений не найдено."
+  ]
+ },
+ "Fanlore": {
+  "url": "http://fanlore.org/wiki/User:{}",
+  "urlMain": "http://fanlore.org",
+  "username_claimed": "red",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Rappad": {
+  "url": "https://www.rappad.co/users/{}",
+  "urlMain": "https://www.rappad.co",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Max": {
+  "url": "https://max.ru/{}",
+  "urlMain": "https://max.ru",
+  "username_claimed": "ivolk",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Не нашли чат по этой ссылке"
+  ]
+ },
+ "Myjane": {
+  "url": "http://forum.myjane.ru/profile.php?mode=viewprofile&u={}",
+  "urlMain": "http://forum.myjane.ru/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<b>Информация</b></th>"
+  ]
+ },
+ "Libraries": {
+  "url": "https://libraries.io/github/{}/",
+  "urlMain": "https://libraries.io",
+  "username_claimed": "snooppr",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^[^\\.]+$"
+ },
+ "Windowsforum": {
+  "url": "https://windowsforum.com/members/?username={}",
+  "urlMain": "https://windowsforum.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "The specified member cannot be found"
+  ]
+ },
+ "Hometheaterforum": {
+  "url": "https://www.hometheaterforum.com/community/members/?username={}",
+  "urlMain": "https://www.hometheaterforum.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "The specified member cannot be found"
+  ]
+ },
+ "Cent": {
+  "url": "https://beta.cent.co/@{}",
+  "urlMain": "https://cent.co/",
+  "username_claimed": "blue",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"results\":[]"
+  ],
+  "urlProbe": "https://beta.cent.co/data/user/profile?userHandles={}"
+ },
+ "Politforums": {
+  "url": "https://www.politforums.net/free/profile.php?showuser={}",
+  "urlMain": "https://www.politforums.net/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "пожалуйста свяжитесь с администратором"
+  ],
+  "regexCheck": "^[^\\.]+$"
+ },
+ "archive.transformativeworks.org": {
+  "url": "https://archive.transformativeworks.org/users/{}/gifts",
+  "urlMain": "https://archive.transformativeworks.org",
+  "username_claimed": "sunny2000",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   ">Error 404</h2>",
+   "system errors error-404 region",
+   "          Error",
+   ">The page you were looking for doesn",
+   "          404"
+  ]
+ },
+ "HackingWithSwift": {
+  "url": "https://www.hackingwithswift.com/users/{}",
+  "urlMain": "https://www.hackingwithswift.com",
+  "username_claimed": "davextreme",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>Users - Hacking with Swift</title>"
+  ],
+  "regexCheck": "^[^\\.\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff]+$"
+ },
+ "Radioscanner": {
+  "url": "https://radioscanner.ru/forum/index.php?posterName={}&action=search&searchGo=1",
+  "urlMain": "https://radioscanner.ru",
+  "username_claimed": "bob",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Ничего не найдено!"
+  ]
+ },
+ "Cqham": {
+  "url": "https://www.cqham.ru/forum/member.php?username={}",
+  "urlMain": "https://www.cqham.ru",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Пользователь не зарегистрирован и не имеет профиля для просмотра."
+  ]
+ },
+ "Govloop": {
+  "url": "https://www.govloop.com/members/{}",
+  "urlMain": "https://www.govloop.com",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "ImgInn": {
+  "url": "https://imginn.com/{}/",
+  "urlMain": "https://imginn.com",
+  "username_claimed": "morgen_shtern",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Page Not Found - imginn.com"
+  ]
+ },
+ "Icheckmovies": {
+  "url": "https://www.icheckmovies.com/profiles/{}",
+  "urlMain": "https://www.icheckmovies.com/",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^[^\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff]+$"
+ },
+ "Tl": {
+  "url": "https://tl.net/forum/profile.php?user={}",
+  "urlMain": "https://tl.net",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Designspiration": {
+  "url": "https://designspiration.com/{}/",
+  "urlMain": "https://designspiration.com/",
+  "username_claimed": "blue",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Truelancer": {
+  "url": "https://www.truelancer.com/freelancer/{}",
+  "urlMain": "https://www.truelancer.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "could not be found"
+  ]
+ },
+ "SportsTracker": {
+  "url": "https://www.sports-tracker.com/view_profile/{}",
+  "urlMain": "https://www.sports-tracker.com/",
+  "username_claimed": "blue",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"code\":\"404\""
+  ],
+  "urlProbe": "https://api.sports-tracker.com/apiserver/v1/user/name/{}"
+ },
+ "Baby.ru": {
+  "url": "https://www.baby.ru/u/{}/",
+  "urlMain": "https://www.baby.ru/",
+  "username_claimed": "blue",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "error-page__title"
+  ]
+ },
+ "Likee": {
+  "url": "https://likee.video/@{}",
+  "urlMain": "https://likee.video",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "https://likee.video/@/"
+  ]
+ },
+ "Dota2": {
+  "url": "https://dota2.ru/forum/search?type=user&keywords={}&sort_by=username",
+  "urlMain": "https://dota2.ru/",
+  "username_claimed": "farts",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Результаты отсутствуют",
+   "Поиск временно отключен",
+   "<h2>Поиск временно отключен</h2>"
+  ]
+ },
+ "Weasyl": {
+  "url": "https://www.weasyl.com/~{}",
+  "urlMain": "https://www.weasyl.com",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "app.samsungfood.com": {
+  "url": "https://app.samsungfood.com/u/{}",
+  "urlMain": "https://app.samsungfood.com",
+  "username_claimed": "moonlitraven",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   ">User not found</h1></div>"
+  ]
+ },
+ "Touristlink": {
+  "url": "https://www.touristlink.com/user/{}",
+  "urlMain": "https://www.touristlink.com",
+  "username_claimed": "green",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Members across the World"
+  ]
+ },
+ "Vsemayki": {
+  "url": "https://www.vsemayki.ru/designer/{}",
+  "urlMain": "https://www.vsemayki.ru/",
+  "username_claimed": "alex",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "404 Not Found",
+   "Запрашиваемая Вами страница не найдена"
+  ]
+ },
+ "Old-games": {
+  "url": "https://www.old-games.ru/forum/members/?username={}",
+  "urlMain": "https://www.old-games.ru",
+  "username_claimed": "viktort",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Указанный пользователь не найден"
+  ]
+ },
+ "bitpapa.com": {
+  "url": "https://bitpapa.com/ru/user/{}",
+  "urlMain": "https://bitpapa.com",
+  "username_claimed": "Larisa70",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "/static/page-crash.svg"
+  ]
+ },
+ "Picarto": {
+  "url": "https://ptvintern.picarto.tv/metadescription/{}",
+  "urlMain": "https://ptvintern.picarto.tv",
+  "username_claimed": "tamarinfrog",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "We are the world\\u2019s leading live streaming platform for creative minds. Come join us"
+  ]
+ },
+ "1001tracklists": {
+  "url": "https://www.1001tracklists.com/user/{}/index.html",
+  "urlMain": "https://www.1001tracklists.com",
+  "username_claimed": "JacoWilles",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Sorry, the requested user is not valid!"
+  ]
+ },
+ "Hackthissite": {
+  "url": "https://www.hackthissite.org/user/view/{}",
+  "urlMain": "https://www.hackthissite.org",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Cannot Retrieve Information For The Specified Username"
+  ],
+  "regexCheck": "^[^\\.\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff]+$"
+ },
+ "sibmama": {
+  "url": "https://forum.sibmama.ru/profile.php?mode=viewprofile&u={}",
+  "urlMain": "https://forum.sibmama.ru/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Извините"
+  ]
+ },
+ "mfd": {
+  "url": "http://forum.mfd.ru/forum/search/?query=&method=And&userQuery={}",
+  "urlMain": "http://forum.mfd.ru",
+  "username_claimed": "rublevka",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Пользователь не найден."
+  ]
+ },
+ "Bdoutdoors": {
+  "url": "https://www.bdoutdoors.com/forums/members/?username={}",
+  "urlMain": "https://www.bdoutdoors.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "The specified member cannot be found"
+  ]
+ },
+ "Fluther": {
+  "url": "https://www.fluther.com/users/{}",
+  "urlMain": "https://www.fluther.com/",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Aminus3": {
+  "url": "https://{}.aminus3.com/",
+  "urlMain": "https://aminus3.com",
+  "username_claimed": "beautifulworld",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Expires",
+   " no-cache"
+  ]
+ },
+ "Postila": {
+  "url": "https://postila.ru/{}",
+  "urlMain": "https://postila.ru/",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Nitro Type": {
+  "url": "https://www.nitrotype.com/racer/{}",
+  "urlMain": "https://www.nitrotype.com/",
+  "username_claimed": "jianclash",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>Nitro Type | Competitive Typing Game | Race Your Friends</title>"
+  ]
+ },
+ "HSX": {
+  "url": "https://www.hsx.com/profile/{}",
+  "urlMain": "https://www.hsx.com",
+  "username_claimed": "petepetit",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "reg-container"
+  ]
+ },
+ "SocialLibremOne": {
+  "url": "https://social.librem.one/@{}",
+  "urlMain": "https://social.librem.one",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Niketalk": {
+  "url": "https://niketalk.com/members/?username={}",
+  "urlMain": "https://niketalk.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "The specified member cannot be found"
+  ]
+ },
+ "TruckersMP.com": {
+  "url": "https://forum.truckersmp.com/index.php?/search/&q={}&type=core_members",
+  "urlMain": "https://forum.truckersmp.com",
+  "username_claimed": "ireacher",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "There were no results for your search.",
+   "Forums currently down for maintenance. No ETA on return."
+  ]
+ },
+ "Proshkolu": {
+  "url": "https://proshkolu.ru/user/{}/",
+  "urlMain": "https://proshkolu.ru",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Пользователь не найден"
+  ],
+  "regexCheck": "^[^\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff]+$"
+ },
+ "Pepper PL": {
+  "url": "https://www.pepper.pl/profile/{}",
+  "urlMain": "https://www.pepper.pl/",
+  "username_claimed": "FireChicken",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Avtomarket": {
+  "url": "https://avtomarket.ru/u/{}/",
+  "urlMain": "https://avtomarket.ru",
+  "username_claimed": "expert20144",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Такой пользователь не найден"
+  ]
+ },
+ "Truesteamachievements": {
+  "url": "https://truesteamachievements.com/gamer/{}",
+  "urlMain": "https://truesteamachievements.com",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "mywishboard.com": {
+  "url": "https://mywishboard.com/@{}",
+  "urlMain": "https://mywishboard.com",
+  "username_claimed": "alex",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "This page could not be found"
+  ]
+ },
+ "Poembook": {
+  "url": "https://poembook.ru/any?query={}",
+  "urlMain": "https://poembook.ru",
+  "username_claimed": "DIKANNA",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Извините, по вашему запросу ничего не найдено! :("
+  ],
+  "regexCheck": "^[^\\.]+$"
+ },
+ "Autolada": {
+  "url": "https://www.autolada.ru/profile.php?mode=viewprofile&u={}",
+  "urlMain": "https://www.autolada.ru/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title> :: AUTOLADA.RU"
+  ]
+ },
+ "Queer": {
+  "url": "https://queer.pl/user/{}",
+  "urlMain": "https://queer.pl",
+  "username_claimed": "dhoyosm",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Elakiri": {
+  "url": "https://elakiri.com/members/?username={}",
+  "urlMain": "https://elakiri.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "The specified member cannot be found"
+  ]
+ },
+ "TamTam": {
+  "url": "https://tamtam.chat/{}",
+  "urlMain": "https://tamtam.chat/",
+  "username_claimed": "blue",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Pv3WuoqzAb05NxqHCgZ29Z2jmQ"
+  ]
+ },
+ "CapitalcityCombats": {
+  "url": "https://capitalcity.combats.com/inf.pl?{}",
+  "urlMain": "https://capitalcity.combats.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<TITLE>Произошла ошибка</TITLE>"
+  ]
+ },
+ "Demonscity": {
+  "url": "https://demonscity.combats.com/inf.pl?{}",
+  "urlMain": "https://demonscity.combats.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "не найден"
+  ]
+ },
+ "Qbn": {
+  "url": "https://www.qbn.com/{}",
+  "urlMain": "https://www.qbn.com/",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "dolap": {
+  "url": "https://dolap.com/profil/{}",
+  "urlMain": "https://dolap.com",
+  "username_claimed": "burcakmeric",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   " role="
+  ]
+ },
+ "Realmeye-graveyard": {
+  "url": "https://www.realmeye.com/graveyard-of-player/{}",
+  "urlMain": "https://www.realmeye.com",
+  "username_claimed": "Eatil",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "player-not-found"
+  ],
+  "regexCheck": "^[a-zA-Z]+$"
+ },
+ "Hatena": {
+  "url": "https://profile.hatena.com/{}/",
+  "urlMain": "https://profile.hatena.com",
+  "username_claimed": "john",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "404 Not Found"
+  ]
+ },
+ "Kashalot": {
+  "url": "https://kashalot.com/users/{}/",
+  "urlMain": "https://kashalot.com",
+  "username_claimed": "incognito",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "xgm.guru": {
+  "url": "https://xgm.guru/user/{}",
+  "urlMain": "https://xgm.guru",
+  "username_claimed": "test",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Авторизация"
+  ]
+ },
+ "Prokoni": {
+  "url": "https://www.prokoni.ru/forum/members/?username={}",
+  "urlMain": "https://www.prokoni.ru/",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Указанный пользователь не найден"
+  ]
+ },
+ "Spaces": {
+  "url": "https://spaces.im/mysite/index/{}/",
+  "urlMain": "https://spaces.im",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Пользователь не найден"
+  ]
+ },
+ "kloomba.com": {
+  "url": "https://kloomba.com/users/{}",
+  "urlMain": "https://kloomba.com",
+  "username_claimed": "dima",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Такої сторінки не існує"
+  ]
+ },
+ "Carmasters": {
+  "url": "https://carmasters.org/search/?q={}&quick=1&type=core_members",
+  "urlMain": "https://carmasters.org",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Результатов поиска нет. Расширьте критерии поиска."
+  ]
+ },
+ "Matrix": {
+  "url": "https://matrix.to/#/@{}:matrix.org",
+  "urlMain": "https://matrix.org/",
+  "username_claimed": "soxoj",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://matrix-client.matrix.org/_matrix/client/v3/profile/@{}:matrix.org"
+ },
+ "Fishingsib": {
+  "url": "https://www.fishingsib.ru/forum/members/?username={}",
+  "urlMain": "https://www.fishingsib.ru/",
+  "username_claimed": "red",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Указанный пользователь не найден"
+  ]
+ },
+ "Maccentre": {
+  "url": "https://maccentre.ru/board/profile.php?mode=viewprofile&u={}",
+  "urlMain": "https://maccentre.ru",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Извините, такого пользователя не существует"
+  ]
+ },
+ "discussions.ubisoft.com": {
+  "url": "https://discussions.ubisoft.com/user/{}?lang=en-US",
+  "urlMain": "",
+  "username_claimed": "ubi-pingu",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "You seem to have stumbled upon a page that does not exist. Return to the"
+  ]
+ },
+ "ApexLegends": {
+  "url": "https://apex.tracker.gg/apex/profile/origin/{}/overview",
+  "urlMain": "",
+  "username_claimed": "RollsRoyce_Dawn",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "PLAYER NOT FOUND"
+  ]
+ },
+ "Division2": {
+  "url": "https://tracker.gg/division-2/profile/ubi/{}/overview",
+  "urlMain": "",
+  "username_claimed": "SOXOJ",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "PLAYER NOT FOUND"
+  ]
+ },
+ "Appian": {
+  "url": "https://community.appian.com/members/{}",
+  "urlMain": "",
+  "username_claimed": "uheak0001",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<head><title>Working...</title></head><body><form method='POST' name='hiddenform'"
+  ]
+ },
+ "Archlinux": {
+  "url": "https://archlinux.org.ru/forum/users/{}/",
+  "urlMain": "https://archlinux.org.ru",
+  "username_claimed": "red",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Arduino": {
+  "url": "https://projecthub.arduino.cc/{}",
+  "urlMain": "",
+  "username_claimed": "uehkon",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\">Arduino Project Hub</title>"
+  ]
+ },
+ "AvidCommunity": {
+  "url": "https://community.avid.com/members/{}/default.aspx",
+  "urlMain": "",
+  "username_claimed": "uehkon",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "User Not Found"
+  ]
+ },
+ "Bandlab": {
+  "url": "https://www.bandlab.com/api/v1.3/users/{}",
+  "urlMain": "",
+  "username_claimed": "uehkon",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "find any matching element, it might be deleted"
+  ]
+ },
+ "Bentbox": {
+  "url": "https://bentbox.co/{}",
+  "urlMain": "",
+  "username_claimed": "uehkon",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "User not found"
+  ]
+ },
+ "Castingcallclub": {
+  "url": "https://www.castingcall.club/{}",
+  "urlMain": "",
+  "username_claimed": "uehkon",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "404: This is not the page you were looking for. In the future, our AI robot overlords will be able to better predict exactly what you were looking for."
+  ]
+ },
+ "CD-Action": {
+  "url": "https://cdaction.pl/uzytkownicy/{}",
+  "urlMain": "",
+  "username_claimed": "jfchaaber",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Coś się popsuło..."
+  ]
+ },
+ "Cda.pl": {
+  "url": "https://www.cda.pl/{}",
+  "urlMain": "",
+  "username_claimed": "test2",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Strona na którą chcesz wejść nie istnieje"
+  ]
+ },
+ "Chamsko.pl": {
+  "url": "https://www.chamsko.pl/profil/{}",
+  "urlMain": "",
+  "username_claimed": "test",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Strona nie istnieje."
+  ]
+ },
+ "Chomikuj.pl": {
+  "url": "https://chomikuj.pl/{}/",
+  "urlMain": "",
+  "username_claimed": "uheara_konen",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "homik o takiej nazwie nie istnieje"
+  ]
+ },
+ "Demotywatory": {
+  "url": "https://demotywatory.pl/user/{}",
+  "urlMain": "",
+  "username_claimed": "uheara_konen",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Użytkownik o podanym pseudonimie nie istnieje."
+  ]
+ },
+ "Engadget": {
+  "url": "https://www.engadget.com/author/{}/",
+  "urlMain": "https://www.engadget.com/",
+  "username_claimed": "kris-holt",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "content=\" - Engadget\""
+  ]
+ },
+ "8tracks.com": {
+  "url": "https://8tracks.com/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "This page has vanished, or perhaps it never even existed..."
+  ]
+ },
+ "architizer.com": {
+  "url": "https://architizer.com/users/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "We can't seem to find the page you're looking for."
+  ]
+ },
+ "Fotka": {
+  "url": "https://api.fotka.com/v2/user/dataStatic?login={}",
+  "urlMain": "",
+  "username_claimed": "uehkon89",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "ERROR"
+  ]
+ },
+ "G2g.com": {
+  "url": "https://www.g2g.com/{}",
+  "urlMain": "",
+  "username_claimed": "user",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "G2G: World Leading Digital Marketplace Platform"
+  ]
+ },
+ "Hexrpg": {
+  "url": "https://www.hexrpg.com/userinfo/{}",
+  "urlMain": "",
+  "username_claimed": "uehkon89",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Error : User "
+  ]
+ },
+ "Inkbunny": {
+  "url": "https://inkbunny.net/{}",
+  "urlMain": "",
+  "username_claimed": "uehkon89",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>Members | Inkbunny, the Furry Art Community</title>"
+  ]
+ },
+ "Jeja.pl": {
+  "url": "https://www.jeja.pl/user,{}",
+  "urlMain": "",
+  "username_claimed": "uehkon89",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Niepoprawny login"
+  ]
+ },
+ "Joemonster": {
+  "url": "https://joemonster.org/bojownik/{}",
+  "urlMain": "",
+  "username_claimed": "uehkon89",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Nie wiem jak ci to powiedzieć"
+  ]
+ },
+ "Justforfans": {
+  "url": "https://justfor.fans/{}",
+  "urlMain": "",
+  "username_claimed": "devinfrancoxxx",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Show Me:"
+  ]
+ },
+ "BeatStars": {
+  "url": "https://www.beatstars.com/{}",
+  "urlMain": "",
+  "username_claimed": "test",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Page not found"
+  ]
+ },
+ "Kontrolkalemi": {
+  "url": "https://www.kontrolkalemi.com/forum/members/?username={}",
+  "urlMain": "https://www.kontrolkalemi.com",
+  "username_claimed": "adam",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Belirtilen üye bulunamadı. Lütfen bir üyenin tam adını giriniz."
+  ]
+ },
+ "line.me": {
+  "url": "https://line.me/R/ti/p/@{}?from=page",
+  "urlMain": "",
+  "username_claimed": "yoasobi",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Lowcygier.pl": {
+  "url": "https://bazar.lowcygier.pl/user/{}",
+  "urlMain": "",
+  "username_claimed": "janek",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Błąd 404 - Podana strona nie istnieje"
+  ]
+ },
+ "Marshmallow": {
+  "url": "https://marshmallow-qa.com/{}",
+  "urlMain": "",
+  "username_claimed": "uehkon89",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "ご指定のページは見つかりませんでした"
+  ]
+ },
+ "Martech": {
+  "url": "https://martech.org/author/{}/",
+  "urlMain": "",
+  "username_claimed": "james-green",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Page not found"
+  ]
+ },
+ "Mcuuid": {
+  "url": "https://playerdb.co/api/player/minecraft/{}",
+  "urlMain": "",
+  "username_claimed": "bob",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "minecraft.api_failure"
+  ]
+ },
+ "Meendo": {
+  "url": "https://www.meendo.net/profile/{}",
+  "urlMain": "https://www.meendo.net",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Mistrzowie": {
+  "url": "https://mistrzowie.org/user/{}",
+  "urlMain": "",
+  "username_claimed": "test",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Nie znaleziono użytkownika o podanym loginie."
+  ]
+ },
+ "Mixlr": {
+  "url": "https://api.mixlr.com/users/{}",
+  "urlMain": "http:/mixlr.com/",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Mym.fans": {
+  "url": "https://mym.fans/{}",
+  "urlMain": "",
+  "username_claimed": "Djelizamay",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "• MYM •"
+  ]
+ },
+ "Naturalnews": {
+  "url": "https://naturalnews.com/author/{}/",
+  "urlMain": "",
+  "username_claimed": "healthranger",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "The page you are looking for cannot be found or is no longer available."
+  ]
+ },
+ "Olx.pl": {
+  "url": "https://www.olx.pl/oferty/uzytkownik/{}/",
+  "urlMain": "",
+  "username_claimed": "test",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Przepraszamy, ale nie możemy znaleźć takiej strony...",
+   "Nie znaleziono"
+  ]
+ },
+ "Ow.ly": {
+  "url": "http://ow.ly/user/{}",
+  "urlMain": "",
+  "username_claimed": "StopAdMedia",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Oops, an error occurred"
+  ]
+ },
+ "Patronite": {
+  "url": "https://patronite.pl/{}",
+  "urlMain": "",
+  "username_claimed": "radio357",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Nie znaleźliśmy strony której szukasz."
+  ]
+ },
+ "Policja2009": {
+  "url": "http://www.policja2009.fora.pl/search.php?search_author={}",
+  "urlMain": "",
+  "username_claimed": "janek",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<b>Informacja</b>"
+  ]
+ },
+ "Polleverywhere": {
+  "url": "https://pollev.com/proxy/api/users/{}",
+  "urlMain": "",
+  "username_claimed": "josh",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "ResourceNotFound"
+  ]
+ },
+ "Poshmark": {
+  "url": "https://poshmark.com/closet/{}",
+  "urlMain": "",
+  "username_claimed": "alice",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Page not found - Poshmark"
+  ]
+ },
+ "Prv.pl": {
+  "url": "https://www.prv.pl/osoba/{}",
+  "urlMain": "",
+  "username_claimed": "test",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Użytkownik nie istnieje."
+  ]
+ },
+ "Quizlet": {
+  "url": "https://quizlet.com/{}",
+  "urlMain": "",
+  "username_claimed": "blue",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Schlock": {
+  "url": "https://schlock.ru/author/{}",
+  "urlMain": "https://schlock.ru/",
+  "username_claimed": "red",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Scoutwiki": {
+  "url": "https://en.scoutwiki.org/User:{}",
+  "urlMain": "",
+  "username_claimed": "Benjism89",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "is not registered"
+  ]
+ },
+ "Sfd.pl": {
+  "url": "https://www.sfd.pl/profile/{}",
+  "urlMain": "",
+  "username_claimed": "admin",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Brak aktywnego profilu na forum"
+  ]
+ },
+ "Skeb.jp": {
+  "url": "https://skeb.jp/@{}",
+  "urlMain": "",
+  "username_claimed": "eipuru_",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Skeb - Request Box"
+  ]
+ },
+ "Slant.co": {
+  "url": "https://www.slant.co/users/{}",
+  "urlMain": "",
+  "username_claimed": "bob",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "404 - Page Not Found - Slant"
+  ]
+ },
+ "SpiceWorks": {
+  "url": "https://community.spiceworks.com/people/{}",
+  "urlMain": "https://community.spiceworks.co",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Steamid": {
+  "url": "https://steamid.uk/profile/{}",
+  "urlMain": "https://steamid.uk/",
+  "username_claimed": "blue",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<div class=\"alert alert-warning\">Profile not found</div>"
+  ]
+ },
+ "Suzuri.jp": {
+  "url": "https://suzuri.jp/{}",
+  "urlMain": "",
+  "username_claimed": "alex",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>404 | SUZURI</title>"
+  ]
+ },
+ "Szmer.info": {
+  "url": "https://szmer.info/u/{}",
+  "urlMain": "",
+  "username_claimed": "Xavier",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Code: Couldn't find that username or email."
+  ]
+ },
+ "Taskrabbit": {
+  "url": "https://www.taskrabbit.com/profile/{}/about",
+  "urlMain": "",
+  "username_claimed": "john",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>TaskRabbit: Same Day Handyman, Moving & Delivery Services</title>"
+  ]
+ },
+ "Thegatewaypundit": {
+  "url": "https://www.thegatewaypundit.com/author/{}/",
+  "urlMain": "",
+  "username_claimed": "patti",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Oops! That page can’t be found."
+  ]
+ },
+ "Tldrlegal.com": {
+  "url": "https://tldrlegal.com/users/{}/",
+  "urlMain": "",
+  "username_claimed": "kevin",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Page Not Found  - TLDRLegal"
+  ],
+  "regexCheck": "^[a-zA-Z0-9]{3,20}$"
+ },
+ "Tunefind": {
+  "url": "https://www.tunefind.com/user/profile/{}",
+  "urlMain": "",
+  "username_claimed": "baywolfmusic",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Page not found"
+  ]
+ },
+ "Twitcasting": {
+  "url": "https://twitcasting.tv/{}",
+  "urlMain": "",
+  "username_claimed": "2_t0_",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Not Found"
+  ]
+ },
+ "Usa.life": {
+  "url": "https://usa.life/{}",
+  "urlMain": "",
+  "username_claimed": "not1face",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Sorry, page not found"
+  ]
+ },
+ "Viddler": {
+  "url": "https://www.viddler.com/channel/{}/",
+  "urlMain": "",
+  "username_claimed": "planphilly",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "User not found"
+  ]
+ },
+ "Vine": {
+  "url": "https://vine.co/api/users/profiles/vanity/{}",
+  "urlMain": "",
+  "username_claimed": "Seks",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "That record does not exist"
+  ]
+ },
+ "Voice123": {
+  "url": "https://voice123.com/api/providers/search/{}",
+  "urlMain": "",
+  "username_claimed": "maheshsaha1992",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   ">[]</pre>"
+  ]
+ },
+ "Xanga": {
+  "url": "https://{}.xanga.com/",
+  "urlMain": "",
+  "username_claimed": "john",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Xanga 2.0 is Here!"
+  ]
+ },
+ "Zbiornik.com": {
+  "url": "https://mini.zbiornik.com/{}",
+  "urlMain": "",
+  "username_claimed": "Soif",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Szukaj"
+  ]
+ },
+ "Djagi": {
+  "url": "https://www.djagi.com/cards/{}",
+  "urlMain": "https://www.djagi.com",
+  "username_claimed": "ivan.ivanov28",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "noindex"
+  ]
+ },
+ "baseball-reference.com": {
+  "url": "https://baseball-reference.com/bullpen/User:{}",
+  "urlMain": "",
+  "username_claimed": "admin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "bulbapedia.bulbagarden.net": {
+  "url": "https://bulbapedia.bulbagarden.net/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "community.home-assistant.io": {
+  "url": "https://community.home-assistant.io/u/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "dandwiki.com": {
+  "url": "https://dandwiki.com/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "discourse.snowplowanalytics.com": {
+  "url": "https://discourse.snowplowanalytics.com/u/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "discuss.kubernetes.io": {
+  "url": "https://discuss.kubernetes.io/u/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "dnd-wiki.org": {
+  "url": "https://dnd-wiki.org/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "en.wikifur.com": {
+  "url": "https://en.wikifur.com/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Pixilart": {
+  "url": "https://pixilart.com/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^[^\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff]+$"
+ },
+ "forum.uipath.com": {
+  "url": "https://forum.uipath.com/u/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "forums.t-nation.com": {
+  "url": "https://forums.t-nation.com/u/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "inaturalist.nz": {
+  "url": "https://inaturalist.nz/people/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "love2d.org": {
+  "url": "https://love2d.org/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "micro.blog": {
+  "url": "https://micro.blog/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "micronations.wiki": {
+  "url": "https://micronations.wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "monoskop.org": {
+  "url": "https://monoskop.org/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "mql5.com": {
+  "url": "https://mql5.com/es/users/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "musicinafrica.net": {
+  "url": "https://musicinafrica.net/fr/users/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "nitrc.org": {
+  "url": "https://nitrc.org/users/{}/",
+  "urlMain": "",
+  "username_claimed": "admin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "nookipedia.com": {
+  "url": "https://nookipedia.com/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "oldschool.runescape.wiki": {
+  "url": "https://oldschool.runescape.wiki/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "openhub.net": {
+  "url": "https://openhub.net/accounts/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "openwetware.org": {
+  "url": "https://openwetware.org/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "padlet.com": {
+  "url": "https://padlet.com/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "patch.com": {
+  "url": "https://patch.com/users/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "pcgamingwiki.com": {
+  "url": "https://pcgamingwiki.com/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "test",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "pttweb.cc": {
+  "url": "https://pttweb.cc/user/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "qiita.com": {
+  "url": "https://qiita.com/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "raymanpc.com": {
+  "url": "https://raymanpc.com/wiki/en/User:{}",
+  "urlMain": "",
+  "username_claimed": "admin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "renderosity.com": {
+  "url": "https://renderosity.com/users/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "runescape.wiki": {
+  "url": "https://runescape.wiki/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "snipplr.com": {
+  "url": "https://snipplr.com/users/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "society6.com": {
+  "url": "https://society6.com/{}/all",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "splatoonwiki.org": {
+  "url": "https://splatoonwiki.org/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "spreadshirt.com": {
+  "url": "https://spreadshirt.com/shop/user/{}/",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "ssbwiki.com": {
+  "url": "https://ssbwiki.com/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "steller.co": {
+  "url": "https://steller.co/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "strategywiki.org": {
+  "url": "https://strategywiki.org/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "thinkwiki.org": {
+  "url": "https://thinkwiki.org/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tokyvideo.com": {
+  "url": "https://tokyvideo.com/user/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "v2ex.com": {
+  "url": "https://v2ex.com/member/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "webflow.com": {
+  "url": "https://webflow.com/@{}",
+  "urlMain": "",
+  "username_claimed": "webflow",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.creativecommons.org": {
+  "url": "https://wiki.creativecommons.org/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.linuxquestions.org": {
+  "url": "https://wiki.linuxquestions.org/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.teamfortress.com": {
+  "url": "https://wiki.teamfortress.com/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.themanaworld.org": {
+  "url": "https://wiki.themanaworld.org/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "test",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.wesnoth.org": {
+  "url": "https://wiki.wesnoth.org/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.xkcd.com": {
+  "url": "https://wiki.xkcd.com/geohashing/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wikiapiary.com": {
+  "url": "https://wikiapiary.com/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wikiislam.net": {
+  "url": "https://wikiislam.net/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wikizilla.org": {
+  "url": "https://wikizilla.org/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "test",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "is not registered."
+  ]
+ },
+ "zeldadungeon.net": {
+  "url": "https://zeldadungeon.net/wiki/User:{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "lyricsTraining": {
+  "url": "https://lyricstraining.com/search?user={}",
+  "urlMain": "",
+  "username_claimed": "Purrito",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Sorry, there are no results for your search."
+  ]
+ },
+ "rawg.io": {
+  "url": "https://rawg.io/@{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "SchemeColor": {
+  "url": "https://www.schemecolor.com/author/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "aetherhub": {
+  "url": "https://aetherhub.com/User/{}",
+  "urlMain": "",
+  "username_claimed": "adam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "www.gta-multiplayer.cz": {
+  "url": "https://www.gta-multiplayer.cz/en/profile/{}/gaming",
+  "urlMain": "https://www.gta-multiplayer.cz",
+  "username_claimed": "sonic99",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\t      <h2>Page not found</h2>\r",
+   "Content FullContent",
+   "Container ErrorContainer",
+   ">home page</a> or back to the <a href=",
+   "/images/404-squirrel.jpg"
+  ]
+ },
+ "Curse Forge": {
+  "url": "https://www.curseforge.com/members/{}/projects",
+  "urlMain": "https://www.curseforge.com.",
+  "username_claimed": "blue",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^[^\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff]+$"
+ },
+ "CTFtime": {
+  "url": "https://ctftime.org/team/{}",
+  "urlMain": "https://ctftime.org/",
+  "username_claimed": "1",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Warpcast": {
+  "url": "https://warpcast.com/{}",
+  "urlMain": "https://warpcast.com",
+  "username_claimed": "dwr.eth",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://client.warpcast.com/v2/user-by-username?username={}"
+ },
+ "Revolut.me": {
+  "url": "https://revolut.me/{}",
+  "urlMain": "https://revolut.me",
+  "username_claimed": "adamp",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://revolut.me/api/web-profile/{}"
+ },
+ "Fragment": {
+  "url": "https://fragment.com/username/{}",
+  "urlMain": "https://fragment.com",
+  "username_claimed": "durov",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Available"
+  ]
+ },
+ "forums.grandstream.com": {
+  "url": "https://forums.grandstream.com/u/{}/summary",
+  "urlMain": "https://forums.grandstream.com",
+  "username_claimed": "EricPitz",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://forums.grandstream.com/u/{}.json"
+ },
+ "myslo.ru": {
+  "url": "https://myslo.ru/user/profile/{}",
+  "urlMain": "https://myslo.ru",
+  "username_claimed": "admin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Pexels": {
+  "url": "https://www.pexels.com/ru-ru/@{}",
+  "urlMain": "https://www.pexels.com",
+  "username_claimed": "jess",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "BestGore": {
+  "url": "https://bestgore.fun/c/{}/videos",
+  "urlMain": "https://bestgore.fun",
+  "username_claimed": "user",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "GreasyFork": {
+  "url": "https://greasyfork.org/en/users?q={}",
+  "urlMain": "https://greasyfork.org",
+  "username_claimed": "jcunews",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<p>No users!</p>"
+  ],
+  "regexCheck": "^[^\\u3040-\\u30ff\\u3400-\\u4dbf\\u4e00-\\u9fff\\uac00-\\ud7af\\uf900-\\ufaff]+$"
+ },
+ "Faceit": {
+  "url": "https://www.faceit.com/en/players/{}",
+  "urlMain": "https://faceit.com/",
+  "username_claimed": "Snotax",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://www.faceit.com/api/users/v1/nicknames/{}"
+ },
+ "ORCID": {
+  "url": "https://orcid.org/{}",
+  "urlMain": "https://orcid.org",
+  "username_claimed": "0000-0003-0145-6846",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^\\d{4}-\\d{4}-\\d{4}-\\d{3}[\\dX]$",
+  "urlProbe": "https://pub.orcid.org/v3.0/{}/record"
+ },
+ "DBLP": {
+  "url": "https://dblp.org/orcid/{}",
+  "urlMain": "https://dblp.org",
+  "username_claimed": "0000-0002-9322-3515",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^\\d{4}-\\d{4}-\\d{4}-\\d{3}[\\dX]$"
+ },
+ "Scholia": {
+  "url": "https://scholia.toolforge.org/orcid/{}",
+  "urlMain": "https://scholia.toolforge.org",
+  "username_claimed": "0000-0003-0145-6846",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "<title>Not Found - Scholia"
+  ],
+  "regexCheck": "^\\d{4}-\\d{4}-\\d{4}-\\d{3}[\\dX]$"
+ },
+ "mixi": {
+  "url": "https://mixi.jp/view_community.pl?id={}",
+  "urlMain": "https://mixi.jp",
+  "username_claimed": "2854333",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "データがありません"
+  ]
+ },
+ "mitmachim.top": {
+  "url": "https://mitmachim.top/user/{}",
+  "urlMain": "https://mitmachim.top",
+  "username_claimed": "מישהו12",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "community.nodebb.org": {
+  "url": "https://community.nodebb.org/user/{}",
+  "urlMain": "https://community.nodebb.org",
+  "username_claimed": "julian",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.factory.uga.edu": {
+  "url": "https://git.factory.uga.edu/{}",
+  "urlMain": "https://git.factory.uga.edu",
+  "username_claimed": "Amanda-Marie-Snyder",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "srcsrv.wikimedia.de": {
+  "url": "https://srcsrv.wikimedia.de/{}",
+  "urlMain": "https://srcsrv.wikimedia.de",
+  "username_claimed": "FG-Rechnungen",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "forum.onlinesoccermanager.com": {
+  "url": "https://forum.onlinesoccermanager.com/user/{}",
+  "urlMain": "https://forum.onlinesoccermanager.com",
+  "username_claimed": "star-wars-67",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "grassrootsmotorsports.com": {
+  "url": "https://grassrootsmotorsports.com/members/{}/",
+  "urlMain": "https://grassrootsmotorsports.com",
+  "username_claimed": "914Driver",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "forum.media2.pl": {
+  "url": "https://forum.media2.pl/memberlist.php?mode=viewprofile&un={}",
+  "urlMain": "https://forum.media2.pl",
+  "username_claimed": "bartheq",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "pl-wiki.metin2.gameforge.com": {
+  "url": "https://pl-wiki.metin2.gameforge.com/index.php/User:{}",
+  "urlMain": "https://pl-wiki.metin2.gameforge.com",
+  "username_claimed": "Tiernan",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "directory.fsf.org": {
+  "url": "https://directory.fsf.org/wiki/User:{}",
+  "urlMain": "https://directory.fsf.org",
+  "username_claimed": "Makefile",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "es.vikidia.org": {
+  "url": "https://es.vikidia.org/wiki/User:{}",
+  "urlMain": "https://es.vikidia.org",
+  "username_claimed": "Chabi",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki-es.guildwars2.com": {
+  "url": "https://wiki-es.guildwars2.com/wiki/User:{}",
+  "urlMain": "https://wiki-es.guildwars2.com",
+  "username_claimed": "Angelica",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wikireality.ru": {
+  "url": "https://wikireality.ru/wiki/User:{}",
+  "urlMain": "https://wikireality.ru",
+  "username_claimed": "Дореми",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "klocksnack.se": {
+  "url": "https://klocksnack.se/members/?username={}",
+  "urlMain": "https://klocksnack.se",
+  "username_claimed": "jabla",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Nämnvärda medlemmar"
+  ]
+ },
+ "ilvesfoorumi.com": {
+  "url": "https://ilvesfoorumi.com/members/?username={}",
+  "urlMain": "https://ilvesfoorumi.com",
+  "username_claimed": "Toutain",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Merkittävät jäsenet"
+  ]
+ },
+ "awoiaf.westeros.org": {
+  "url": "https://awoiaf.westeros.org/index.php/User:{}",
+  "urlMain": "https://awoiaf.westeros.org",
+  "username_claimed": "Abjiklam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "video.cnr.it": {
+  "url": "https://video.cnr.it/a/{}",
+  "urlMain": "https://video.cnr.it",
+  "username_claimed": "lucia.cavigli",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tube-cycle-3.apps.education.fr": {
+  "url": "https://tube-cycle-3.apps.education.fr/a/{}",
+  "urlMain": "https://tube-cycle-3.apps.education.fr",
+  "username_claimed": "juliebalmino",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tube-cycle-2.apps.education.fr": {
+  "url": "https://tube-cycle-2.apps.education.fr/a/{}",
+  "urlMain": "https://tube-cycle-2.apps.education.fr",
+  "username_claimed": "nathalieleblanc1",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "text.tchncs.de": {
+  "url": "https://text.tchncs.de/{}",
+  "urlMain": "https://text.tchncs.de",
+  "username_claimed": "mdtblogmx",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "video.infosec.exchange": {
+  "url": "https://video.infosec.exchange/a/{}",
+  "urlMain": "https://video.infosec.exchange",
+  "username_claimed": "tofm2",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tomes.tchncs.de": {
+  "url": "https://tomes.tchncs.de/user/{}",
+  "urlMain": "https://tomes.tchncs.de",
+  "username_claimed": "bithive",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "rimworld.gallery": {
+  "url": "https://rimworld.gallery/u/{}",
+  "urlMain": "https://rimworld.gallery",
+  "username_claimed": "kosmoss3747745",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "video.4d2.org": {
+  "url": "https://video.4d2.org/a/{}",
+  "urlMain": "https://video.4d2.org",
+  "username_claimed": "thestrike",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "video.elfhosted.com": {
+  "url": "https://video.elfhosted.com/a/{}",
+  "urlMain": "https://video.elfhosted.com",
+  "username_claimed": "funkypenguin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tube.mgppu.ru": {
+  "url": "https://tube.mgppu.ru/a/{}",
+  "urlMain": "https://tube.mgppu.ru",
+  "username_claimed": "_eonova__",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tube-maternelle.apps.education.fr": {
+  "url": "https://tube-maternelle.apps.education.fr/a/{}",
+  "urlMain": "https://tube-maternelle.apps.education.fr",
+  "username_claimed": "estellecm",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tube-sciences-technologies.apps.education.fr": {
+  "url": "https://tube-sciences-technologies.apps.education.fr/a/{}",
+  "urlMain": "https://tube-sciences-technologies.apps.education.fr",
+  "username_claimed": "hecketsweiler_sandrine",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tube-enseignement-professionnel.apps.education.fr": {
+  "url": "https://tube-enseignement-professionnel.apps.education.fr/a/{}",
+  "urlMain": "https://tube-enseignement-professionnel.apps.education.fr",
+  "username_claimed": "xavierbrisson",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tube-numerique-educatif.apps.education.fr": {
+  "url": "https://tube-numerique-educatif.apps.education.fr/a/{}",
+  "urlMain": "https://tube-numerique-educatif.apps.education.fr",
+  "username_claimed": "denefle_eric",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tube-action-educative.apps.education.fr": {
+  "url": "https://tube-action-educative.apps.education.fr/a/{}",
+  "urlMain": "https://tube-action-educative.apps.education.fr",
+  "username_claimed": "stephaneguyomarch1",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "pixelfed.sdf.org": {
+  "url": "https://pixelfed.sdf.org/{}",
+  "urlMain": "https://pixelfed.sdf.org",
+  "username_claimed": "sdf_pubnix",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tube-langues-vivantes.apps.education.fr": {
+  "url": "https://tube-langues-vivantes.apps.education.fr/a/{}",
+  "urlMain": "https://tube-langues-vivantes.apps.education.fr",
+  "username_claimed": "ferreyra_luis",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "video.igem.org": {
+  "url": "https://video.igem.org/a/{}",
+  "urlMain": "https://video.igem.org",
+  "username_claimed": "igem_community",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tube-arts-lettres-sciences-humaines.apps.education.fr": {
+  "url": "https://tube-arts-lettres-sciences-humaines.apps.education.fr/a/{}",
+  "urlMain": "https://tube-arts-lettres-sciences-humaines.apps.education.fr",
+  "username_claimed": "cuadros_garland_daniela_paz",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tube-institutionnel.apps.education.fr": {
+  "url": "https://tube-institutionnel.apps.education.fr/a/{}",
+  "urlMain": "https://tube-institutionnel.apps.education.fr",
+  "username_claimed": "eafc.aix.marseille",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "goresee.com": {
+  "url": "https://goresee.com/a/{}",
+  "urlMain": "https://goresee.com",
+  "username_claimed": "blastone5280",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "friendica.eskimo.com": {
+  "url": "https://friendica.eskimo.com/profile/{}",
+  "urlMain": "https://friendica.eskimo.com",
+  "username_claimed": "protestation",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "hubzilla.eskimo.com": {
+  "url": "https://hubzilla.eskimo.com/channel/{}",
+  "urlMain": "https://hubzilla.eskimo.com",
+  "username_claimed": "arunarun247",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "pleroma.envs.net": {
+  "url": "https://pleroma.envs.net/users/{}",
+  "urlMain": "https://pleroma.envs.net",
+  "username_claimed": "envs",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://pleroma.envs.net/.well-known/webfinger?resource=acct:{}@pleroma.envs.net"
+ },
+ "fedi.absturztau.be": {
+  "url": "https://fedi.absturztau.be/users/{}",
+  "urlMain": "https://fedi.absturztau.be",
+  "username_claimed": "mauthausengusen",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://fedi.absturztau.be/.well-known/webfinger?resource=acct:{}@fedi.absturztau.be"
+ },
+ "fe.disroot.org": {
+  "url": "https://fe.disroot.org/users/{}",
+  "urlMain": "https://fe.disroot.org",
+  "username_claimed": "dawcas",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://fe.disroot.org/.well-known/webfinger?resource=acct:{}@fe.disroot.org"
+ },
+ "eientei.org": {
+  "url": "https://eientei.org/users/{}",
+  "urlMain": "https://eientei.org",
+  "username_claimed": "lina",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://eientei.org/.well-known/webfinger?resource=acct:{}@eientei.org"
+ },
+ "generasia.com": {
+  "url": "https://www.generasia.com/wiki/User:{}",
+  "urlMain": "https://generasia.com",
+  "username_claimed": "Emmaxtrbl",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "ennstalwiki.at": {
+  "url": "https://www.ennstalwiki.at/wiki/index.php/User:{}",
+  "urlMain": "https://ennstalwiki.at",
+  "username_claimed": "Ewaldgabardi",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.web.ru": {
+  "url": "https://wiki.web.ru/wiki/User:{}",
+  "urlMain": "https://wiki.web.ru",
+  "username_claimed": "Mineralog",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "physicsoverflow.org": {
+  "url": "https://physicsoverflow.org/user/{}",
+  "urlMain": "https://physicsoverflow.org",
+  "username_claimed": "TwoBs",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "hackage.haskell.org": {
+  "url": "https://hackage.haskell.org/user/{}",
+  "urlMain": "https://hackage.haskell.org",
+  "username_claimed": "AaronTomb",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "hikr.org": {
+  "url": "https://www.hikr.org/user/{}/",
+  "urlMain": "https://hikr.org",
+  "username_claimed": "Mieze",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "musicbrainz.org": {
+  "url": "https://musicbrainz.org/user/{}",
+  "urlMain": "https://musicbrainz.org",
+  "username_claimed": "DarkAdonis",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "filmix.gg": {
+  "url": "https://filmix.gg/profile/{}",
+  "urlMain": "https://filmix.gg",
+  "username_claimed": "was.lisa",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "gbf.wiki": {
+  "url": "https://gbf.wiki/User:{}",
+  "urlMain": "https://gbf.wiki",
+  "username_claimed": "ElGnomo",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "umamusu.wiki": {
+  "url": "https://umamusu.wiki/User:{}",
+  "urlMain": "https://umamusu.wiki",
+  "username_claimed": "Honodera",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "hollowknight.wiki": {
+  "url": "https://hollowknight.wiki/w/User:{}",
+  "urlMain": "https://hollowknight.wiki",
+  "username_claimed": "Polymeric",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "gem.wiki": {
+  "url": "https://www.gem.wiki/User:{}",
+  "urlMain": "https://gem.wiki",
+  "username_claimed": "Gregorclark",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wavu.wiki": {
+  "url": "https://wavu.wiki/t/User:{}",
+  "urlMain": "https://wavu.wiki",
+  "username_claimed": "Poolsys",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "screamer.wiki": {
+  "url": "https://screamer.wiki/User:{}",
+  "urlMain": "https://screamer.wiki",
+  "username_claimed": "Kevin2008",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "idleon.wiki": {
+  "url": "https://idleon.wiki/wiki/User:{}",
+  "urlMain": "https://idleon.wiki",
+  "username_claimed": "BigCoight",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "cooked.wiki": {
+  "url": "https://cooked.wiki/user/{}",
+  "urlMain": "https://cooked.wiki",
+  "username_claimed": "majesstic",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "horizonffxi.wiki": {
+  "url": "https://horizonffxi.wiki/User:{}",
+  "urlMain": "https://horizonffxi.wiki",
+  "username_claimed": "Thesirenandtheking",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "swgoh.wiki": {
+  "url": "https://swgoh.wiki/wiki/User:{}",
+  "urlMain": "https://swgoh.wiki",
+  "username_claimed": "Aceantarctic",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "blaseball.wiki": {
+  "url": "https://www.blaseball.wiki/w/User:{}",
+  "urlMain": "https://blaseball.wiki",
+  "username_claimed": "WayslideCool",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "User account &quot;",
+   "User account \""
+  ]
+ },
+ "forum.m-net.de": {
+  "url": "https://forum.m-net.de/memberlist.php?mode=viewprofile&un={}",
+  "urlMain": "https://forum.m-net.de",
+  "username_claimed": "GrauerWolf",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "forum.nationstates.net": {
+  "url": "https://forum.nationstates.net/memberlist.php?mode=viewprofile&un={}",
+  "urlMain": "https://forum.nationstates.net",
+  "username_claimed": "Erastide",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "forum.sportsport.ba": {
+  "url": "https://forum.sportsport.ba/memberlist.php?mode=viewprofile&un={}",
+  "urlMain": "https://forum.sportsport.ba",
+  "username_claimed": "emir",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.pleroma.social": {
+  "url": "https://git.pleroma.social/{}",
+  "urlMain": "https://git.pleroma.social",
+  "username_claimed": "0rigin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.clonehero.net": {
+  "url": "https://wiki.clonehero.net/user/{}",
+  "urlMain": "https://wiki.clonehero.net",
+  "username_claimed": "mac",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.geany.org": {
+  "url": "https://wiki.geany.org/users/{}",
+  "urlMain": "https://wiki.geany.org",
+  "username_claimed": "frlan",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.placeholderapi.com": {
+  "url": "https://wiki.placeholderapi.com/users/{}/",
+  "urlMain": "https://wiki.placeholderapi.com",
+  "username_claimed": "commands",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "kabam.vanillacommunities.com": {
+  "url": "https://kabam.vanillacommunities.com/profile/{}",
+  "urlMain": "https://kabam.vanillacommunities.com",
+  "username_claimed": "seytan6161",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "medrio.vanillacommunities.com": {
+  "url": "https://medrio.vanillacommunities.com/profile/{}",
+  "urlMain": "https://medrio.vanillacommunities.com",
+  "username_claimed": "StopForumSpam",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "forum.fizz.ca": {
+  "url": "https://forum.fizz.ca/en/profile/{}",
+  "urlMain": "https://forum.fizz.ca",
+  "username_claimed": "Whizz",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "dev.bukkit.org": {
+  "url": "https://dev.bukkit.org/members/{}",
+  "urlMain": "https://dev.bukkit.org",
+  "username_claimed": "itsjoellex",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.door43.org": {
+  "url": "https://git.door43.org/{}",
+  "urlMain": "https://git.door43.org",
+  "username_claimed": "001372a80e0b",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "mods.factorio.com": {
+  "url": "https://mods.factorio.com/user/{}",
+  "urlMain": "https://mods.factorio.com",
+  "username_claimed": "SetazeR",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "q.cnblogs.com": {
+  "url": "https://q.cnblogs.com/u/{}",
+  "urlMain": "https://q.cnblogs.com",
+  "username_claimed": "astar",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "community.zoiper.com": {
+  "url": "https://community.zoiper.com/user/{}",
+  "urlMain": "https://community.zoiper.com",
+  "username_claimed": "Tsetso.Zdravkov",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "forum.domoticz.com": {
+  "url": "https://forum.domoticz.com/memberlist.php?mode=viewprofile&un={}",
+  "urlMain": "https://forum.domoticz.com",
+  "username_claimed": "CopyCatz",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "msx.org": {
+  "url": "https://msx.org/users/{}",
+  "urlMain": "https://msx.org",
+  "username_claimed": "konamiman",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.froth.zone": {
+  "url": "https://git.froth.zone/{}",
+  "urlMain": "https://git.froth.zone",
+  "username_claimed": "grumbulon",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.private.coffee": {
+  "url": "https://git.private.coffee/{}",
+  "urlMain": "https://git.private.coffee",
+  "username_claimed": "kumi",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.fernuni-hagen.de": {
+  "url": "https://wiki.fernuni-hagen.de/helpdesk/User:{}",
+  "urlMain": "https://wiki.fernuni-hagen.de",
+  "username_claimed": "Schubertn",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"missing\":",
+   "\"invalid\":"
+  ],
+  "urlProbe": "https://wiki.fernuni-hagen.de/helpdesk/api.php?action=query&list=users&ususers={}&usprop=editcount|registration|groups|gender&format=json"
+ },
+ "alsa-project.org": {
+  "url": "https://alsa-project.org/wiki/User:{}",
+  "urlMain": "https://alsa-project.org",
+  "username_claimed": "Zx80user",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"missing\":",
+   "\"invalid\":"
+  ],
+  "urlProbe": "https://alsa-project.org/main/api.php?action=query&list=users&ususers={}&usprop=editcount|registration|groups|gender&format=json"
+ },
+ "galgame.dev": {
+  "url": "https://galgame.dev/user/{}",
+  "urlMain": "https://galgame.dev",
+  "username_claimed": "hwjking",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "paperblog.fr": {
+  "url": "https://www.paperblog.fr/users/{}/",
+  "urlMain": "https://paperblog.fr",
+  "username_claimed": "romy21",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "phatwalletforums.com": {
+  "url": "https://phatwalletforums.com/user/{}",
+  "urlMain": "https://phatwalletforums.com",
+  "username_claimed": "ronzilla",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "social.kernel.org": {
+  "url": "https://social.kernel.org/users/{}",
+  "urlMain": "https://social.kernel.org",
+  "username_claimed": "corbet",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://social.kernel.org/.well-known/webfinger?resource=acct:{}@social.kernel.org"
+ },
+ "thegoatery.dyndns.org": {
+  "url": "https://thegoatery.dyndns.org/profile/{}",
+  "urlMain": "https://thegoatery.dyndns.org",
+  "username_claimed": "goatsarah",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "nightly.fedibird.com": {
+  "url": "https://nightly.fedibird.com/@{}",
+  "urlMain": "https://nightly.fedibird.com",
+  "username_claimed": "isbsh",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "post.lurk.org": {
+  "url": "https://post.lurk.org/@{}",
+  "urlMain": "https://post.lurk.org",
+  "username_claimed": "rra",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.afpy.org": {
+  "url": "https://git.afpy.org/{}",
+  "urlMain": "https://git.afpy.org",
+  "username_claimed": "mdk",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.ardour.org": {
+  "url": "https://git.ardour.org/{}",
+  "urlMain": "https://git.ardour.org",
+  "username_claimed": "avlinux",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.cons.io": {
+  "url": "https://git.cons.io/{}",
+  "urlMain": "https://git.cons.io",
+  "username_claimed": "jay",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.deuxfleurs.fr": {
+  "url": "https://git.deuxfleurs.fr/{}",
+  "urlMain": "https://git.deuxfleurs.fr",
+  "username_claimed": "mayx",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.dinox.im": {
+  "url": "https://git.dinox.im/{}",
+  "urlMain": "https://git.dinox.im",
+  "username_claimed": "dinoxim",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.eden-emu.dev": {
+  "url": "https://git.eden-emu.dev/{}",
+  "urlMain": "https://git.eden-emu.dev",
+  "username_claimed": "crueter",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.nextgraph.org": {
+  "url": "https://git.nextgraph.org/{}",
+  "urlMain": "https://git.nextgraph.org",
+  "username_claimed": "rixed",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.nwtime.org": {
+  "url": "https://git.nwtime.org/{}",
+  "urlMain": "https://git.nwtime.org",
+  "username_claimed": "stenn",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "perlitschke.synology.me": {
+  "url": "https://perlitschke.synology.me/phpbb/memberlist.php?mode=viewprofile&un={}",
+  "urlMain": "https://perlitschke.synology.me",
+  "username_claimed": "Perlitschke",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "social.hackerspace.pl": {
+  "url": "https://social.hackerspace.pl/@{}",
+  "urlMain": "https://social.hackerspace.pl",
+  "username_claimed": "viq",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "svetovalnica.zrc-sazu.si": {
+  "url": "https://svetovalnica.zrc-sazu.si/user/{}",
+  "urlMain": "https://svetovalnica.zrc-sazu.si",
+  "username_claimed": "tina-lengar-verovnik",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "roleplayerguild.com": {
+  "url": "https://www.roleplayerguild.com/users/{}",
+  "urlMain": "https://roleplayerguild.com",
+  "username_claimed": "nightmare-medx",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "addons.thunderbird.net": {
+  "url": "https://addons.thunderbird.net/en-US/thunderbird/user/{}/",
+  "urlMain": "https://addons.thunderbird.net",
+  "username_claimed": "Brummolix",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "umap.openstreetmap.fr": {
+  "url": "https://umap.openstreetmap.fr/en/user/{}/",
+  "urlMain": "https://umap.openstreetmap.fr",
+  "username_claimed": "aughostie",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.cs.hse.ru": {
+  "url": "https://wiki.cs.hse.ru/User:{}",
+  "urlMain": "https://wiki.cs.hse.ru",
+  "username_claimed": ".obj",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.almalinux.org": {
+  "url": "https://git.almalinux.org/{}",
+  "urlMain": "https://git.almalinux.org",
+  "username_claimed": "awael11",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.angie.software": {
+  "url": "https://git.angie.software/{}",
+  "urlMain": "https://git.angie.software",
+  "username_claimed": "VBart",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.eu07.pl": {
+  "url": "https://git.eu07.pl/{}",
+  "urlMain": "https://git.eu07.pl",
+  "username_claimed": "DieselPower",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.nluug.nl": {
+  "url": "https://git.nluug.nl/{}",
+  "urlMain": "https://git.nluug.nl",
+  "username_claimed": "jsepp",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.programming.dev": {
+  "url": "https://git.programming.dev/{}",
+  "urlMain": "https://git.programming.dev",
+  "username_claimed": "3bunkbeds6045",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "gitea.mediatoday.ru": {
+  "url": "https://gitea.mediatoday.ru/{}",
+  "urlMain": "https://gitea.mediatoday.ru",
+  "username_claimed": "contrib",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.berlin.ccc.de": {
+  "url": "https://git.berlin.ccc.de/{}",
+  "urlMain": "https://git.berlin.ccc.de",
+  "username_claimed": "cccb",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.golem.linux.it": {
+  "url": "https://git.golem.linux.it/{}",
+  "urlMain": "https://git.golem.linux.it",
+  "username_claimed": "arduino",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.kaki87.net": {
+  "url": "https://git.kaki87.net/{}",
+  "urlMain": "https://git.kaki87.net",
+  "username_claimed": "Androz2091",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.kompot.si": {
+  "url": "https://git.kompot.si/{}",
+  "urlMain": "https://git.kompot.si",
+  "username_claimed": "andrejl",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.sindominio.net": {
+  "url": "https://git.sindominio.net/{}",
+  "urlMain": "https://git.sindominio.net",
+  "username_claimed": "averrasion",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "git.wut.ee": {
+  "url": "https://git.wut.ee/{}",
+  "urlMain": "https://git.wut.ee",
+  "username_claimed": "PKGBUILD",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "gitea.openium.fr": {
+  "url": "https://gitea.openium.fr/{}",
+  "urlMain": "https://gitea.openium.fr",
+  "username_claimed": "devtools",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "bunq": {
+  "url": "https://bunq.me/{}",
+  "urlMain": "https://bunq.me",
+  "username_claimed": "ali",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://api.bunq.me/v1/bunqme-fundraiser-profile"
+ },
+ "wiki.archiveteam.org": {
+  "url": "https://wiki.archiveteam.org/index.php/User:{}",
+  "urlMain": "https://wiki.archiveteam.org",
+  "username_claimed": "001C0BFA08E5E2D8",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.manjaro.org": {
+  "url": "https://wiki.manjaro.org/index.php?title=User:{}",
+  "urlMain": "https://wiki.manjaro.org",
+  "username_claimed": "1m70deter",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.amule.org": {
+  "url": "https://wiki.amule.org/wiki/User:{}",
+  "urlMain": "https://wiki.amule.org",
+  "username_claimed": "538 buy male enhancement pills",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.dpconline.org": {
+  "url": "https://wiki.dpconline.org/index.php?title=User:{}",
+  "urlMain": "https://wiki.dpconline.org",
+  "username_claimed": "9-Bar-Espresso-Machine0052",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.librivox.org": {
+  "url": "https://wiki.librivox.org/index.php?title=User:{}",
+  "urlMain": "https://wiki.librivox.org",
+  "username_claimed": "Acloward",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.samygo.tv": {
+  "url": "https://wiki.samygo.tv/index.php?title=User:{}",
+  "urlMain": "https://wiki.samygo.tv",
+  "username_claimed": "Adamuadamu",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.sugarlabs.org": {
+  "url": "https://wiki.sugarlabs.org/go/User:{}",
+  "urlMain": "https://wiki.sugarlabs.org",
+  "username_claimed": "00sm buy sarafem",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.whatwg.org": {
+  "url": "https://wiki.whatwg.org/wiki/User:{}",
+  "urlMain": "https://wiki.whatwg.org",
+  "username_claimed": "10thdegree",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.beds24.com": {
+  "url": "https://wiki.beds24.com/index.php/User:{}",
+  "urlMain": "https://wiki.beds24.com",
+  "username_claimed": "Amberbb",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.control.fel.cvut.cz": {
+  "url": "https://wiki.control.fel.cvut.cz/mediawiki/index.php?title=User:{}",
+  "urlMain": "https://wiki.control.fel.cvut.cz",
+  "username_claimed": "Abcd",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.geekhack.org": {
+  "url": "https://wiki.geekhack.org/index.php?title=User:{}",
+  "urlMain": "https://wiki.geekhack.org",
+  "username_claimed": "Aggiejy",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.mamedev.org": {
+  "url": "https://wiki.mamedev.org/index.php?title=User:{}",
+  "urlMain": "https://wiki.mamedev.org",
+  "username_claimed": "Aaron",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.mipt.ru": {
+  "url": "https://wiki.mipt.ru/index.php?title=User:{}",
+  "urlMain": "https://wiki.mipt.ru",
+  "username_claimed": "Breslav.ep",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.nashtransport.ru": {
+  "url": "https://wiki.nashtransport.ru/wiki/User:{}",
+  "urlMain": "https://wiki.nashtransport.ru",
+  "username_claimed": "AlexanderF",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.nntc.nnov.ru": {
+  "url": "https://wiki.nntc.nnov.ru/index.php?title=User:{}",
+  "urlMain": "https://wiki.nntc.nnov.ru",
+  "username_claimed": "Alekseeva",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.no-intro.org": {
+  "url": "https://wiki.no-intro.org/index.php?title=User:{}",
+  "urlMain": "https://wiki.no-intro.org",
+  "username_claimed": "ArcticCircleSystem",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.pulsedmedia.com": {
+  "url": "https://wiki.pulsedmedia.com/wiki/User:{}",
+  "urlMain": "https://wiki.pulsedmedia.com",
+  "username_claimed": "Aksuli",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.rizon.net": {
+  "url": "https://wiki.rizon.net/index.php?title=User:{}",
+  "urlMain": "https://wiki.rizon.net",
+  "username_claimed": "009let0",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.teldap.tw": {
+  "url": "https://wiki.teldap.tw/index.php?title=User:{}",
+  "urlMain": "https://wiki.teldap.tw",
+  "username_claimed": "Cxcdx",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.thedarkmod.com": {
+  "url": "https://wiki.thedarkmod.com/index.php?title=User:{}",
+  "urlMain": "https://wiki.thedarkmod.com",
+  "username_claimed": "0zdp3h5dwvqvspf",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wikigeii.iut-troyes.univ-reims.fr": {
+  "url": "https://wikigeii.iut-troyes.univ-reims.fr/index.php?title=User:{}",
+  "urlMain": "https://wikigeii.iut-troyes.univ-reims.fr",
+  "username_claimed": "Ampliaudio",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wikisaga.hi.is": {
+  "url": "https://wikisaga.hi.is/index.php?title=User:{}",
+  "urlMain": "https://wikisaga.hi.is",
+  "username_claimed": "Andri",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "genomewiki.ucsc.edu": {
+  "url": "https://genomewiki.ucsc.edu/index.php?title=User:{}",
+  "urlMain": "https://genomewiki.ucsc.edu",
+  "username_claimed": "0aTest Account",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "kb.linuxvirtualserver.org": {
+  "url": "https://kb.linuxvirtualserver.org/wiki/User:{}",
+  "urlMain": "https://kb.linuxvirtualserver.org",
+  "username_claimed": "01-online-personal-loans",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "rimworldwiki.com": {
+  "url": "https://rimworldwiki.com/wiki/User:{}",
+  "urlMain": "https://rimworldwiki.com",
+  "username_claimed": "00Banshee00",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tieteentermipankki.fi": {
+  "url": "https://tieteentermipankki.fi/wiki/User:{}",
+  "urlMain": "https://tieteentermipankki.fi",
+  "username_claimed": "Aarne Keränen",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.bloodwars.net": {
+  "url": "https://wiki.bloodwars.net/index.php?title=User:{}",
+  "urlMain": "https://wiki.bloodwars.net",
+  "username_claimed": "010condo",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.fr.bloodwars.net": {
+  "url": "https://wiki.fr.bloodwars.net/index.php?title=User:{}",
+  "urlMain": "https://wiki.fr.bloodwars.net",
+  "username_claimed": "Advevan",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.haszysz.com": {
+  "url": "https://wiki.haszysz.com/index.php?title=User:{}",
+  "urlMain": "https://wiki.haszysz.com",
+  "username_claimed": "ASOAnnecofm",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.leitstellenspiel.de": {
+  "url": "https://wiki.leitstellenspiel.de/index.php?title=User:{}",
+  "urlMain": "https://wiki.leitstellenspiel.de",
+  "username_claimed": "1993Palkia",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wikifantaeuropa.altervista.org": {
+  "url": "https://wikifantaeuropa.altervista.org/index.php?title=User:{}",
+  "urlMain": "https://wikifantaeuropa.altervista.org",
+  "username_claimed": "ABKAbigail",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki-devel.sugarlabs.org": {
+  "url": "https://wiki-devel.sugarlabs.org/go/User:{}",
+  "urlMain": "https://wiki-devel.sugarlabs.org",
+  "username_claimed": "00sm buy sarafem",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.baw.de": {
+  "url": "https://wiki.baw.de/de/index.php?title=User:{}",
+  "urlMain": "https://wiki.baw.de",
+  "username_claimed": "Ak2azorn",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.musik-sammler.de": {
+  "url": "https://wiki.musik-sammler.de/index.php?title=User:{}",
+  "urlMain": "https://wiki.musik-sammler.de",
+  "username_claimed": "Bere",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.oevsv.at": {
+  "url": "https://wiki.oevsv.at/wiki/User:{}",
+  "urlMain": "https://wiki.oevsv.at",
+  "username_claimed": "BSMaintenance",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.hostsharing.net": {
+  "url": "https://wiki.hostsharing.net/index.php?title=User:{}",
+  "urlMain": "https://wiki.hostsharing.net",
+  "username_claimed": "Agu00",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.opencaching.pl": {
+  "url": "https://wiki.opencaching.pl/index.php?title=User:{}",
+  "urlMain": "https://wiki.opencaching.pl",
+  "username_claimed": "AlisiaHermanson",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wiki.tsu.ru": {
+  "url": "https://wiki.tsu.ru/wiki/index.php?title=User:{}",
+  "urlMain": "https://wiki.tsu.ru",
+  "username_claimed": "Acuprina",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "enpedia.org": {
+  "url": "https://enpedia.org/wiki/User:{}",
+  "urlMain": "https://enpedia.org",
+  "username_claimed": "02-150F",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "kavitakosh.org": {
+  "url": "https://kavitakosh.org/kk/User:{}",
+  "urlMain": "https://kavitakosh.org",
+  "username_claimed": "वीरबाला",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"missing\":",
+   "\"invalid\":"
+  ],
+  "urlProbe": "https://kavitakosh.org/kk/api.php?action=query&list=users&ususers={}&usprop=editcount|registration|groups|gender&format=json"
+ },
+ "wiki.fusion.ciemat.es": {
+  "url": "https://wiki.fusion.ciemat.es/wiki/User:{}",
+  "urlMain": "https://wiki.fusion.ciemat.es",
+  "username_claimed": "Belenlmiranda",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"missing\":",
+   "\"invalid\":"
+  ],
+  "urlProbe": "https://wiki.fusion.ciemat.es/fusionwiki/api.php?action=query&list=users&ususers={}&usprop=editcount|registration|groups|gender&format=json"
+ },
+ "wiki.nftables.org": {
+  "url": "https://wiki.nftables.org/wiki-nftables/index.php/User:{}",
+  "urlMain": "https://wiki.nftables.org",
+  "username_claimed": "Egberts",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"missing\":",
+   "\"invalid\":"
+  ],
+  "urlProbe": "https://wiki.nftables.org/wiki-nftables/api.php?action=query&list=users&ususers={}&usprop=editcount|registration|groups|gender&format=json"
+ },
+ "forum.loopypro.com": {
+  "url": "https://forum.loopypro.com/profile/{}",
+  "urlMain": "https://forum.loopypro.com",
+  "username_claimed": "Michael",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "peertube.anduin.net": {
+  "url": "https://peertube.anduin.net/a/{}",
+  "urlMain": "https://peertube.anduin.net",
+  "username_claimed": "lfa",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "forum.chitanka.info": {
+  "url": "https://forum.chitanka.info/memberlist.php?mode=viewprofile&un={}",
+  "urlMain": "https://forum.chitanka.info",
+  "username_claimed": "Blekksprute",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "crates.io": {
+  "url": "https://crates.io/users/{}",
+  "urlMain": "https://crates.io/",
+  "username_claimed": "dtolnay",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"detail\":\"Not Found\""
+  ],
+  "regexCheck": "^[a-zA-Z0-9](?:[a-zA-Z0-9]|-(?=[a-zA-Z0-9])){0,38}$",
+  "urlProbe": "https://crates.io/api/v1/users/{}"
+ },
+ "kvraudio.com/forum": {
+  "url": "https://www.kvraudio.com/forum/memberlist.php?mode=viewprofile&un={}",
+  "urlMain": "https://kvraudio.com/forum",
+  "username_claimed": "AndrewLMacaulay",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "news.hada.io": {
+  "url": "https://news.hada.io/@{}",
+  "urlMain": "https://news.hada.io",
+  "username_claimed": "geeknews",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wikichristian.org": {
+  "url": "http://wikichristian.org/wiki/en/User:{}",
+  "urlMain": "https://wikichristian.org",
+  "username_claimed": "Graham grove",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"missing\":",
+   "\"invalid\":"
+  ],
+  "urlProbe": "https://wikichristian.org/wiki/en/api.php?action=query&list=users&ususers={}&usprop=editcount|registration|groups|gender&format=json"
+ },
+ "piefed.blahaj.zone": {
+  "url": "https://piefed.blahaj.zone/u/{}",
+  "urlMain": "https://piefed.blahaj.zone",
+  "username_claimed": "ada",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://piefed.blahaj.zone/api/alpha/user?username={}"
+ },
+ "piefed.world": {
+  "url": "https://piefed.world/u/{}",
+  "urlMain": "https://piefed.world",
+  "username_claimed": "MrKaplan",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://piefed.world/api/alpha/user?username={}"
+ },
+ "peachpie.theatl.social": {
+  "url": "https://peachpie.theatl.social/u/{}",
+  "urlMain": "https://peachpie.theatl.social",
+  "username_claimed": "decaturnature",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://peachpie.theatl.social/api/alpha/user?username={}"
+ },
+ "piefed.europe.pub": {
+  "url": "https://piefed.europe.pub/u/{}",
+  "urlMain": "https://piefed.europe.pub",
+  "username_claimed": "bufalo1973",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://piefed.europe.pub/api/alpha/user?username={}"
+ },
+ "Reislogger": {
+  "url": "https://{}.reislogger.nl/",
+  "urlMain": "https://www.reislogger.nl",
+  "username_claimed": "axel",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^[a-zA-Z0-9-]+$"
+ },
+ "foros.primaverasound.com": {
+  "url": "https://foros.primaverasound.com/user/{}",
+  "urlMain": "https://foros.primaverasound.com",
+  "username_claimed": "alfonss",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "joy.recurse.com": {
+  "url": "https://joy.recurse.com/~{}/",
+  "urlMain": "https://joy.recurse.com",
+  "username_claimed": "fewf",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "linux.ime.usp.br": {
+  "url": "https://linux.ime.usp.br/~{}/",
+  "urlMain": "https://linux.ime.usp.br",
+  "username_claimed": "yanomami",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "members.cruzio.com": {
+  "url": "https://members.cruzio.com/~{}/",
+  "urlMain": "https://members.cruzio.com",
+  "username_claimed": "suepeete",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "news.nyx.net": {
+  "url": "https://news.nyx.net/~{}/",
+  "urlMain": "https://news.nyx.net",
+  "username_claimed": "cmaarbj",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "people.freebsd.org": {
+  "url": "https://people.freebsd.org/~{}/",
+  "urlMain": "https://people.freebsd.org",
+  "username_claimed": "ariff",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "redbrick.dcu.ie": {
+  "url": "https://redbrick.dcu.ie/~{}/",
+  "urlMain": "https://redbrick.dcu.ie",
+  "username_claimed": "noel",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "users.speakeasy.net": {
+  "url": "https://users.speakeasy.net/~{}/",
+  "urlMain": "https://users.speakeasy.net",
+  "username_claimed": "duchess",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "utopia.duth.gr": {
+  "url": "https://utopia.duth.gr/~{}/",
+  "urlMain": "https://utopia.duth.gr",
+  "username_claimed": "ipratika",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Dartsnieuws": {
+  "url": "https://dartsnieuws.com/user/{}",
+  "urlMain": "https://dartsnieuws.com",
+  "username_claimed": "Cockeledokes",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "LSDB": {
+  "url": "https://lsdb.nl/user/{}",
+  "urlMain": "https://lsdb.nl",
+  "username_claimed": "Paddy.O.",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "forum.airsoftbazaar.com": {
+  "url": "https://forum.airsoftbazaar.com/members/?username={}",
+  "urlMain": "https://forum.airsoftbazaar.com",
+  "username_claimed": "pluimpie",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "data-template=\"member_notable\"",
+   "data-template=\"member_list\""
+  ]
+ },
+ "AudioZ": {
+  "url": "https://audioz.download/user/{}/",
+  "urlMain": "https://audioz.download",
+  "username_claimed": "hidera",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "ReleaseAPK": {
+  "url": "https://forum.release-apk.com/memberlist.php?mode=viewprofile&un={}",
+  "urlMain": "https://forum.release-apk.com",
+  "username_claimed": "Admin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "SerienStream": {
+  "url": "https://serienstream.to/user/{}",
+  "urlMain": "https://serienstream.to",
+  "username_claimed": "wapiti",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Aryion": {
+  "url": "https://aryion.com/g4/user/{}",
+  "urlMain": "https://aryion.com",
+  "username_claimed": "ShaboJohnson",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "g4 :: Error 404 NOT FOUND"
+  ]
+ },
+ "PokeFarm": {
+  "url": "https://pokefarm.com/user/{}",
+  "urlMain": "https://pokefarm.com",
+  "username_claimed": "Niet",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Modrinth": {
+  "url": "https://modrinth.com/user/{}",
+  "urlMain": "https://modrinth.com",
+  "username_claimed": "Jai",
+  "errorType": "status_code",
+  "unverified": true,
+  "regexCheck": "^[A-Za-z0-9_-]{3,39}$",
+  "urlProbe": "https://api.modrinth.com/v2/user/{}"
+ },
+ "Wokwi": {
+  "url": "https://wokwi.com/makers/{}",
+  "urlMain": "https://wokwi.com",
+  "username_claimed": "urish",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Neocities": {
+  "url": "https://neocities.org/site/{}",
+  "urlMain": "https://neocities.org",
+  "username_claimed": "fauux",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Zenn": {
+  "url": "https://zenn.dev/{}",
+  "urlMain": "https://zenn.dev",
+  "username_claimed": "john",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Game Jolt": {
+  "url": "https://gamejolt.com/@{}",
+  "urlMain": "https://gamejolt.com",
+  "username_claimed": "nilllzz",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://gamejolt.com/site-api/web/profile/@{}/"
+ },
+ "stats.fm": {
+  "url": "https://stats.fm/{}",
+  "urlMain": "https://stats.fm",
+  "username_claimed": "korel",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://api.stats.fm/api/v1/users/{}"
+ },
+ "YesWeHack": {
+  "url": "https://yeswehack.com/hunters/{}",
+  "urlMain": "https://yeswehack.com",
+  "username_claimed": "xel",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://api.yeswehack.com/hunters/{}"
+ },
+ "eToro": {
+  "url": "https://www.etoro.com/people/{}",
+  "urlMain": "https://www.etoro.com",
+  "username_claimed": "jeepsontrading",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://www.etoro.com/api/logininfo/v1.1/users/{}"
+ },
+ "Habbo.com": {
+  "url": "https://www.habbo.com/profile/{}",
+  "urlMain": "https://www.habbo.com",
+  "username_claimed": "john",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "error\": \"not-found",
+   "\"error\":\"not-found\""
+  ],
+  "urlProbe": "https://www.habbo.com/api/public/users?name={}"
+ },
+ "Origins.Habbo.com": {
+  "url": "https://origins.habbo.com/profile/{}",
+  "urlMain": "https://origins.habbo.com",
+  "username_claimed": "john",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "error\": \"not-found",
+   "\"error\":\"not-found\""
+  ],
+  "urlProbe": "https://origins.habbo.com/api/public/users?name={}"
+ },
+ "hoo.be": {
+  "url": "https://hoo.be/{}",
+  "urlMain": "https://hoo.be",
+  "username_claimed": "chrishemsworth",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Pokec": {
+  "url": "https://pokec.azet.sk/{}",
+  "urlMain": "https://pokec.azet.sk",
+  "username_claimed": "frantisekraj",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "solo.to": {
+  "url": "https://solo.to/{}",
+  "urlMain": "https://solo.to",
+  "username_claimed": "saruei",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Topwar": {
+  "url": "https://topwar.ru/user/{}/",
+  "urlMain": "https://topwar.ru",
+  "username_claimed": "Cympak",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "dot.cards": {
+  "url": "https://dot.cards/{}",
+  "urlMain": "https://dot.cards",
+  "username_claimed": "dakmusic",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"status\":\"username_not_found"
+  ]
+ },
+ "Poe": {
+  "url": "https://poe.com/profile/{}",
+  "urlMain": "https://poe.com",
+  "username_claimed": "spdustin",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "\"user\":null"
+  ]
+ },
+ "Actors Access": {
+  "url": "https://resumes.actorsaccess.com/{}",
+  "urlMain": "https://resumes.actorsaccess.com",
+  "username_claimed": "veronicashelby",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "File was not found on this SERVER"
+  ]
+ },
+ "Lemon8": {
+  "url": "https://www.lemon8-app.com/{}?region=us",
+  "urlMain": "https://www.lemon8-app.com",
+  "username_claimed": "dateandtravell",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "class=\"not_found_text\""
+  ]
+ },
+ "UEFConnect": {
+  "url": "https://uefconnect.uef.fi/en/{}/",
+  "urlMain": "https://uefconnect.uef.fi",
+  "username_claimed": "heli.mutanen",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "Commudle": {
+  "url": "https://www.commudle.com/users/{}",
+  "urlMain": "https://www.commudle.com",
+  "username_claimed": "akaashtripathi",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://json.commudle.com/api/v2/users?username={}"
+ },
+ "Komi": {
+  "url": "https://{}.komi.io",
+  "urlMain": "https://komi.io",
+  "username_claimed": "abbysage",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://api.komi.io/api/talent/usernames/{}"
+ },
+ "TipeeeStream": {
+  "url": "https://www.tipeeestream.com/{}/",
+  "urlMain": "https://www.tipeeestream.com",
+  "username_claimed": "gagzzz",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://www.tipeeestream.com/v3.0/pages/{}"
+ },
+ "StreamElements": {
+  "url": "https://streamelements.com/{}",
+  "urlMain": "https://streamelements.com",
+  "username_claimed": "honey",
+  "errorType": "status_code",
+  "unverified": true,
+  "urlProbe": "https://api.streamelements.com/kappa/v2/channels/{}"
+ },
+ "Zepeto": {
+  "url": "https://web.zepeto.me/share/user/profile/{}?language=en",
+  "urlMain": "https://web.zepeto.me",
+  "username_claimed": "joe",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "errorCode\":"
+  ],
+  "urlProbe": "https://gw-napi.zepeto.io/profiles/{}"
+ },
+ "gab.com": {
+  "url": "https://gab.com/{}",
+  "urlMain": "https://gab.com",
+  "username_claimed": "GiveSendGo",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "zotero.org": {
+  "url": "https://www.zotero.org/{}",
+  "urlMain": "https://zotero.org",
+  "username_claimed": "driggu",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "nebula.tv": {
+  "url": "https://nebula.tv/{}",
+  "urlMain": "https://nebula.tv",
+  "username_claimed": "jordanharrod",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "hotglue.me": {
+  "url": "https://{}.hotglue.me/",
+  "urlMain": "https://hotglue.me",
+  "username_claimed": "aquieagora",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "hpage.com": {
+  "url": "https://{}.hpage.com/",
+  "urlMain": "https://hpage.com",
+  "username_claimed": "asv-nienhagen",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "violet.vn": {
+  "url": "https://{}.violet.vn/",
+  "urlMain": "https://violet.vn",
+  "username_claimed": "kimtrivluong2",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "hearnow.com": {
+  "url": "https://{}.hearnow.com/",
+  "urlMain": "https://hearnow.com",
+  "username_claimed": "abelcapella",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "journoportfolio.com": {
+  "url": "https://{}.journoportfolio.com/",
+  "urlMain": "https://journoportfolio.com",
+  "username_claimed": "aliciaokeefe",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "livedoor.blog": {
+  "url": "https://{}.livedoor.blog/",
+  "urlMain": "https://livedoor.blog",
+  "username_claimed": "aizomekeira",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "zenfolio.com": {
+  "url": "https://{}.zenfolio.com/",
+  "urlMain": "https://zenfolio.com",
+  "username_claimed": "crossvillechronicle",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "pay.nostr.wine": {
+  "url": "https://pay.nostr.wine/.well-known/lnurlp/{}",
+  "urlMain": "https://pay.nostr.wine",
+  "username_claimed": "katie",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "strike.me": {
+  "url": "https://strike.me/.well-known/lnurlp/{}",
+  "urlMain": "https://strike.me",
+  "username_claimed": "abonce21",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "{\"status\":\"ERROR\",\"reason\":\"Could not get user information\"}"
+  ]
+ },
+ "livepix.gg": {
+  "url": "https://livepix.gg/{}",
+  "urlMain": "https://livepix.gg",
+  "username_claimed": "akaimantis",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "afdian.com": {
+  "url": "https://afdian.com/a/{}",
+  "urlMain": "https://afdian.com",
+  "username_claimed": "devnull",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "{\"ec\":400,\"em\":\"\\u7528\\u6237\\u4e0d\\u5b58\\u5728\",\"data\":{}}"
+  ],
+  "urlProbe": "https://afdian.com/api/user/get-profile-by-slug?url_slug={}"
+ },
+ "artmajeur.com": {
+  "url": "https://www.artmajeur.com/{}",
+  "urlMain": "https://artmajeur.com",
+  "username_claimed": "antoninolavela",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "unitedmasters.com": {
+  "url": "https://unitedmasters.com/{}",
+  "urlMain": "https://unitedmasters.com",
+  "username_claimed": "3way-p-k",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "blog.livedoor.jp": {
+  "url": "https://blog.livedoor.jp/{}/",
+  "urlMain": "https://blog.livedoor.jp",
+  "username_claimed": "a9iiy8",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "fountain.fm": {
+  "url": "https://fountain.fm/.well-known/nostr.json?name={}",
+  "urlMain": "https://fountain.fm",
+  "username_claimed": "absaras",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "{\"names\":{}}"
+  ]
+ },
+ "nostr.com": {
+  "url": "https://nostr.com/.well-known/nostr.json?name={}",
+  "urlMain": "https://nostr.com",
+  "username_claimed": "bitkarrot",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "{\"names\":{},\"relays\":{}}"
+  ]
+ },
+ "stacker.news": {
+  "url": "https://stacker.news/.well-known/nostr.json?name={}",
+  "urlMain": "https://stacker.news",
+  "username_claimed": "bookguy",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "{\"names\":{}}"
+  ]
+ },
+ "primal.net": {
+  "url": "https://primal.net/.well-known/nostr.json?name={}",
+  "urlMain": "https://primal.net",
+  "username_claimed": "a13mw",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "{\n  \"names\": {}\n}"
+  ]
+ },
+ "betalist.com": {
+  "url": "https://betalist.com/@{}",
+  "urlMain": "https://betalist.com",
+  "username_claimed": "abdulghafor_abbas",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "higgsfield.ai": {
+  "url": "https://higgsfield.ai/@{}",
+  "urlMain": "https://higgsfield.ai",
+  "username_claimed": "futurist_eraser_1018",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "jammable.com": {
+  "url": "https://www.jammable.com/@{}",
+  "urlMain": "https://jammable.com",
+  "username_claimed": "abscambai",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "kmong.com": {
+  "url": "https://kmong.com/@{}",
+  "urlMain": "https://kmong.com",
+  "username_claimed": "AccelixStudio",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "kittl.com": {
+  "url": "https://www.kittl.com/@{}",
+  "urlMain": "https://kittl.com",
+  "username_claimed": "broluthfi",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "lens.monash.edu": {
+  "url": "https://lens.monash.edu/@{}",
+  "urlMain": "https://lens.monash.edu",
+  "username_claimed": "alasdair-mccallum",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "list.my": {
+  "url": "https://list.my/@{}",
+  "urlMain": "https://list.my",
+  "username_claimed": "hishamuddinma",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "marketplace.elgato.com": {
+  "url": "https://marketplace.elgato.com/@{}",
+  "urlMain": "https://marketplace.elgato.com",
+  "username_claimed": "abrendt",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "morty.app": {
+  "url": "https://morty.app/@{}",
+  "urlMain": "https://morty.app",
+  "username_claimed": "Azalea",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "mojapp.in": {
+  "url": "https://mojapp.in/@{}",
+  "urlMain": "https://mojapp.in",
+  "username_claimed": "dli_t10",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "open.video": {
+  "url": "https://open.video/@{}",
+  "urlMain": "https://open.video",
+  "username_claimed": "paddletv",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "shkolazhizni.ru": {
+  "url": "https://www.shkolazhizni.ru/@{}",
+  "urlMain": "https://shkolazhizni.ru",
+  "username_claimed": "ajlis",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "social.cleverlibre.org": {
+  "url": "https://social.cleverlibre.org/@{}",
+  "urlMain": "https://social.cleverlibre.org",
+  "username_claimed": "freemo",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "suno.com": {
+  "url": "https://suno.com/@{}",
+  "urlMain": "https://suno.com",
+  "username_claimed": "aetheryn",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "techi.com": {
+  "url": "https://www.techi.com/@{}",
+  "urlMain": "https://techi.com",
+  "username_claimed": "aliraza",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "trmanga.com": {
+  "url": "https://trmanga.com/@{}",
+  "urlMain": "https://trmanga.com",
+  "username_claimed": "esrarity",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "websim.com": {
+  "url": "https://websim.com/@{}",
+  "urlMain": "https://websim.com",
+  "username_claimed": "Wheana",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "exsite24.org": {
+  "url": "https://exsite24.org/user/{}",
+  "urlMain": "https://exsite24.org",
+  "username_claimed": "AxelR",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "kinovibe.cc": {
+  "url": "https://kinovibe.cc/user/{}",
+  "urlMain": "https://kinovibe.cc",
+  "username_claimed": "Amonray",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "myvidster.com": {
+  "url": "https://myvidster.com/profile/{}",
+  "urlMain": "https://myvidster.com",
+  "username_claimed": "Gavlolz",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "plus.fm-p.jp": {
+  "url": "https://plus.fm-p.jp/u/{}",
+  "urlMain": "https://plus.fm-p.jp",
+  "username_claimed": "aa33aa",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "ranking.net": {
+  "url": "https://ranking.net/users/{}",
+  "urlMain": "https://ranking.net",
+  "username_claimed": "curryhunter",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "senkuro.com": {
+  "url": "https://senkuro.com/users/{}",
+  "urlMain": "https://senkuro.com",
+  "username_claimed": "alopexana",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "sosyal.petlebi.com": {
+  "url": "https://sosyal.petlebi.com/u/{}",
+  "urlMain": "https://sosyal.petlebi.com",
+  "username_claimed": "Gurkanh",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tgju.org": {
+  "url": "https://tgju.org/profile/{}",
+  "urlMain": "https://tgju.org",
+  "username_claimed": "coin_blubber",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "bioengineering.gatech.edu": {
+  "url": "https://www.bioengineering.gatech.edu/user/{}",
+  "urlMain": "https://bioengineering.gatech.edu",
+  "username_claimed": "adriano-borsa",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "fxblue.com": {
+  "url": "https://www.fxblue.com/users/{}",
+  "urlMain": "https://fxblue.com",
+  "username_claimed": "fastron-ea",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "gitlab.oc3.ru": {
+  "url": "https://gitlab.oc3.ru/u/{}",
+  "urlMain": "https://gitlab.oc3.ru",
+  "username_claimed": "crimecap79",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "granice.pl": {
+  "url": "https://www.granice.pl/user/{}",
+  "urlMain": "https://granice.pl",
+  "username_claimed": "alleekssiiss",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "grinnell.edu": {
+  "url": "https://www.grinnell.edu/user/{}",
+  "urlMain": "https://grinnell.edu",
+  "username_claimed": "hendersr",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "hilfe.orrs.de": {
+  "url": "https://hilfe.orrs.de/user/{}",
+  "urlMain": "https://hilfe.orrs.de",
+  "username_claimed": "cakhiatvonline1",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "ibr.cs.tu-bs.de": {
+  "url": "https://www.ibr.cs.tu-bs.de/users/{}",
+  "urlMain": "https://ibr.cs.tu-bs.de",
+  "username_claimed": "cwerner",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "indian-tv.cz": {
+  "url": "https://indian-tv.cz/u/{}",
+  "urlMain": "https://indian-tv.cz",
+  "username_claimed": "Are-flying",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "infoq.cn": {
+  "url": "https://www.infoq.cn/u/{}",
+  "urlMain": "https://infoq.cn",
+  "username_claimed": "galaxy",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "it.paperblog.com": {
+  "url": "https://it.paperblog.com/users/{}",
+  "urlMain": "https://it.paperblog.com",
+  "username_claimed": "digipurp",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "kafiil.com": {
+  "url": "https://kafiil.com/u/{}",
+  "urlMain": "https://kafiil.com",
+  "username_claimed": "a7mddesouky",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "karrotmarket.com": {
+  "url": "https://karrotmarket.com/users/{}",
+  "urlMain": "https://karrotmarket.com",
+  "username_claimed": "houyt3ca9mmk",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "listen.style": {
+  "url": "https://listen.style/u/{}",
+  "urlMain": "https://listen.style",
+  "username_claimed": "aki_mhw",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "livegore.com": {
+  "url": "https://www.livegore.com/user/{}",
+  "urlMain": "https://livegore.com",
+  "username_claimed": "Ann.",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "macaro-ni.jp": {
+  "url": "https://macaro-ni.jp/user/{}",
+  "urlMain": "https://macaro-ni.jp",
+  "username_claimed": "chihi022",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "martinus.cz": {
+  "url": "https://www.martinus.cz/u/{}",
+  "urlMain": "https://martinus.cz",
+  "username_claimed": "Barbora-Balabanova",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "martinus.sk": {
+  "url": "https://www.martinus.sk/u/{}",
+  "urlMain": "https://martinus.sk",
+  "username_claimed": "Anna-Jancova",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "med.admit.org": {
+  "url": "https://med.admit.org/user/{}",
+  "urlMain": "https://med.admit.org",
+  "username_claimed": "clinicalclefable",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "math.sissa.it": {
+  "url": "https://www.math.sissa.it/users/{}",
+  "urlMain": "https://math.sissa.it",
+  "username_claimed": "chiara-pagani",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "mcskins.top": {
+  "url": "https://mcskins.top/user/{}",
+  "urlMain": "https://mcskins.top",
+  "username_claimed": "Maqic",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "mojevideo.sk": {
+  "url": "https://www.mojevideo.sk/u/{}",
+  "urlMain": "https://mojevideo.sk",
+  "username_claimed": "michaello",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "my.typo3.org": {
+  "url": "https://my.typo3.org/u/{}",
+  "urlMain": "https://my.typo3.org",
+  "username_claimed": "alexkue",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "news.asu.edu": {
+  "url": "https://news.asu.edu/users/{}",
+  "urlMain": "https://news.asu.edu",
+  "username_claimed": "erikw",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "openuserjs.org": {
+  "url": "https://openuserjs.org/users/{}",
+  "urlMain": "https://openuserjs.org",
+  "username_claimed": "adam_per",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "peakvisor.com": {
+  "url": "https://peakvisor.com/user/{}",
+  "urlMain": "https://peakvisor.com",
+  "username_claimed": "alex-buendia.html",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "people.seattlecolleges.edu": {
+  "url": "https://people.seattlecolleges.edu/users/{}",
+  "urlMain": "https://people.seattlecolleges.edu",
+  "username_claimed": "jenny.mao",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "profit.ly": {
+  "url": "https://profit.ly/user/{}",
+  "urlMain": "https://profit.ly",
+  "username_claimed": "Avent96",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "qa.auslogics.com": {
+  "url": "https://qa.auslogics.com/user/{}",
+  "urlMain": "https://qa.auslogics.com",
+  "username_claimed": "bob-bob-2",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "quyo.hatelabo.jp": {
+  "url": "https://quyo.hatelabo.jp/users/{}",
+  "urlMain": "https://quyo.hatelabo.jp",
+  "username_claimed": "oda-suzuki",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "randomi.fi": {
+  "url": "https://randomi.fi/user/{}",
+  "urlMain": "https://randomi.fi",
+  "username_claimed": "aajii.html",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "rapfame.app": {
+  "url": "https://rapfame.app/user/{}",
+  "urlMain": "https://rapfame.app",
+  "username_claimed": "A.RECORD",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "recordsetter.com": {
+  "url": "https://recordsetter.com/user/{}",
+  "urlMain": "https://recordsetter.com",
+  "username_claimed": "AbrahamBotwin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "reiki.org": {
+  "url": "https://www.reiki.org/users/{}",
+  "urlMain": "https://reiki.org",
+  "username_claimed": "carol-mcgrath",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "savannah.nongnu.org": {
+  "url": "https://savannah.nongnu.org/users/{}",
+  "urlMain": "https://savannah.nongnu.org",
+  "username_claimed": "csmith",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "sendou.ink": {
+  "url": "https://sendou.ink/u/{}",
+  "urlMain": "https://sendou.ink",
+  "username_claimed": "majimelovesheavies",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "sikhnet.com": {
+  "url": "https://sikhnet.com/users/{}",
+  "urlMain": "https://sikhnet.com",
+  "username_claimed": "aamans-singh",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "sims-market.ru": {
+  "url": "https://sims-market.ru/user/{}",
+  "urlMain": "https://sims-market.ru",
+  "username_claimed": "aryaaas12cs",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "sociomix.com": {
+  "url": "https://www.sociomix.com/u/{}",
+  "urlMain": "https://sociomix.com",
+  "username_claimed": "AmeliaJoy_88",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "solution-community.wps.cn": {
+  "url": "https://solution-community.wps.cn/users/{}",
+  "urlMain": "https://solution-community.wps.cn",
+  "username_claimed": "jiage",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "soundation.com": {
+  "url": "https://soundation.com/user/{}",
+  "urlMain": "https://soundation.com",
+  "username_claimed": "astronautgeo",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "steinmetz.union.edu": {
+  "url": "https://steinmetz.union.edu/user/{}",
+  "urlMain": "https://steinmetz.union.edu",
+  "username_claimed": "hirnakk",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "storium.com": {
+  "url": "https://storium.com/user/{}",
+  "urlMain": "https://storium.com",
+  "username_claimed": "albert_a",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "stage.geogebra.org": {
+  "url": "https://stage.geogebra.org/u/{}",
+  "urlMain": "https://stage.geogebra.org",
+  "username_claimed": "diff8",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "studizba.com": {
+  "url": "https://studizba.com/user/{}",
+  "urlMain": "https://studizba.com",
+  "username_claimed": "luytik55",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "swag.live": {
+  "url": "https://swag.live/u/{}",
+  "urlMain": "https://swag.live",
+  "username_claimed": "ccalin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "supermotors.net": {
+  "url": "https://www.supermotors.net/users/{}",
+  "urlMain": "https://supermotors.net",
+  "username_claimed": "truckboy96",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "synapse.ucsf.edu": {
+  "url": "https://synapse.ucsf.edu/users/{}",
+  "urlMain": "https://synapse.ucsf.edu",
+  "username_claimed": "allan-polendey-dumlao",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "teamfortress.tv": {
+  "url": "https://www.teamfortress.tv/user/{}",
+  "urlMain": "https://teamfortress.tv",
+  "username_claimed": "AdasWrath",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "thorne.com": {
+  "url": "https://www.thorne.com/u/{}",
+  "urlMain": "https://thorne.com",
+  "username_claimed": "CoordinateHealth",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tribune242.com": {
+  "url": "https://www.tribune242.com/users/{}",
+  "urlMain": "https://tribune242.com",
+  "username_claimed": "ConcernedAbout242",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tribeau.jp": {
+  "url": "https://tribeau.jp/users/{}",
+  "urlMain": "https://tribeau.jp",
+  "username_claimed": "ammolite_430110",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "truenudists.com": {
+  "url": "https://www.truenudists.com/user/{}",
+  "urlMain": "https://truenudists.com",
+  "username_claimed": "AmberS22",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tsunagu.cloud": {
+  "url": "https://tsunagu.cloud/users/{}",
+  "urlMain": "https://tsunagu.cloud",
+  "username_claimed": "aida_akio",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tuyensinh247.com": {
+  "url": "https://tuyensinh247.com/u/{}",
+  "urlMain": "https://tuyensinh247.com",
+  "username_claimed": "hehongmesseger289.html",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "vegweb.com": {
+  "url": "https://vegweb.com/users/{}",
+  "urlMain": "https://vegweb.com",
+  "username_claimed": "adagio",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "videoclip.bg": {
+  "url": "https://www.videoclip.bg/user/{}",
+  "urlMain": "https://videoclip.bg",
+  "username_claimed": "dqvola383",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "val.town": {
+  "url": "https://www.val.town/u/{}",
+  "urlMain": "https://val.town",
+  "username_claimed": "geraldo",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "vrcmods.com": {
+  "url": "https://vrcmods.com/user/{}",
+  "urlMain": "https://vrcmods.com",
+  "username_claimed": "Beanboy",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wce.wwu.edu": {
+  "url": "https://wce.wwu.edu/user/{}",
+  "urlMain": "https://wce.wwu.edu",
+  "username_claimed": "debi-hanuscin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "xcraft.ru": {
+  "url": "https://xcraft.ru/user/{}",
+  "urlMain": "https://xcraft.ru",
+  "username_claimed": "CheMax",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "yn.app": {
+  "url": "https://yn.app/user/{}",
+  "urlMain": "https://yn.app",
+  "username_claimed": "Amalfoy14",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "youmedia.fanpage.it": {
+  "url": "https://youmedia.fanpage.it/user/{}",
+  "urlMain": "https://youmedia.fanpage.it",
+  "username_claimed": "Benincasacarmin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "zh.howtopronounce.com": {
+  "url": "https://zh.howtopronounce.com/u/{}",
+  "urlMain": "https://zh.howtopronounce.com",
+  "username_claimed": "AlaknandaMand",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "avn.com": {
+  "url": "https://avn.com/profiles/{}",
+  "urlMain": "https://avn.com",
+  "username_claimed": "addyson-james-315725",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "dealbaron.com": {
+  "url": "https://dealbaron.com/profile/{}",
+  "urlMain": "https://dealbaron.com",
+  "username_claimed": "FF_Store",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "gtainside.com": {
+  "url": "https://www.gtainside.com/profile/{}",
+  "urlMain": "https://gtainside.com",
+  "username_claimed": "Beatori",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "hs-koblenz.de": {
+  "url": "https://www.hs-koblenz.de/profile/{}",
+  "urlMain": "https://hs-koblenz.de",
+  "username_claimed": "arya",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "kurashiru.com": {
+  "url": "https://www.kurashiru.com/profiles/{}",
+  "urlMain": "https://kurashiru.com",
+  "username_claimed": "bakerizm",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "kuula.co": {
+  "url": "https://kuula.co/profile/{}",
+  "urlMain": "https://kuula.co",
+  "username_claimed": "anahart",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "localcoinswap.com": {
+  "url": "https://localcoinswap.com/profile/{}",
+  "urlMain": "https://localcoinswap.com",
+  "username_claimed": "GoldBedbug",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "m.fabguys.com": {
+  "url": "https://m.fabguys.com/profile/{}",
+  "urlMain": "https://m.fabguys.com",
+  "username_claimed": "annon1married1",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "markforster.squarespace.com": {
+  "url": "https://markforster.squarespace.com/member/{}",
+  "urlMain": "https://markforster.squarespace.com",
+  "username_claimed": "alexw",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "nuget.org": {
+  "url": "https://www.nuget.org/profiles/{}",
+  "urlMain": "https://nuget.org",
+  "username_claimed": "AerisG222",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "pantydeal.com": {
+  "url": "https://pantydeal.com/member/{}",
+  "urlMain": "https://pantydeal.com",
+  "username_claimed": "Active_Ample_Aroma",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "powershellgallery.com": {
+  "url": "https://www.powershellgallery.com/profiles/{}",
+  "urlMain": "https://powershellgallery.com",
+  "username_claimed": "brianoconnell",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "profi.kz": {
+  "url": "https://profi.kz/profile/{}",
+  "urlMain": "https://profi.kz",
+  "username_claimed": "MedvedevUG",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "sermons.logos.com": {
+  "url": "https://sermons.logos.com/profile/{}",
+  "urlMain": "https://sermons.logos.com",
+  "username_claimed": "aaronhale-c",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "startnext.com": {
+  "url": "https://www.startnext.com/profile/{}",
+  "urlMain": "https://startnext.com",
+  "username_claimed": "danieltrebien",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tab-rv.vanillacommunity.com": {
+  "url": "https://tab-rv.vanillacommunity.com/profile/{}",
+  "urlMain": "https://tab-rv.vanillacommunity.com",
+  "username_claimed": "billyheaton",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "thwack.solarwinds.com": {
+  "url": "https://thwack.solarwinds.com/profile/{}",
+  "urlMain": "https://thwack.solarwinds.com",
+  "username_claimed": "annemiekewassinkassa",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "xotic.ai": {
+  "url": "https://www.xotic.ai/profile/{}",
+  "urlMain": "https://xotic.ai",
+  "username_claimed": "FreeTrainer47",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "devfolio.co": {
+  "url": "https://devfolio.co/@{}",
+  "urlMain": "https://devfolio.co",
+  "username_claimed": "abhijnangupta",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "devpost.com": {
+  "url": "https://devpost.com/{}",
+  "urlMain": "https://devpost.com",
+  "username_claimed": "adamkadaban",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "gitconnected.com": {
+  "url": "https://gitconnected.com/{}",
+  "urlMain": "https://gitconnected.com",
+  "username_claimed": "bahmanshams",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "jsr.io": {
+  "url": "https://jsr.io/@{}",
+  "urlMain": "https://jsr.io",
+  "username_claimed": "muratdemirci",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "linkbio.co": {
+  "url": "https://linkbio.co/{}",
+  "urlMain": "https://linkbio.co",
+  "username_claimed": "adricoutinho",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "myurls.co": {
+  "url": "https://myurls.co/{}",
+  "urlMain": "https://myurls.co",
+  "username_claimed": "bekkk",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "peerlist.io": {
+  "url": "https://peerlist.io/{}",
+  "urlMain": "https://peerlist.io",
+  "username_claimed": "abhijeetkokat07",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "portaly.cc": {
+  "url": "https://portaly.cc/{}",
+  "urlMain": "https://portaly.cc",
+  "username_claimed": "aleha_84",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "tenchat.ru": {
+  "url": "https://tenchat.ru/{}",
+  "urlMain": "https://tenchat.ru",
+  "username_claimed": "dmitry_stupin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "weblogs.asp.net": {
+  "url": "https://weblogs.asp.net/{}",
+  "urlMain": "https://weblogs.asp.net",
+  "username_claimed": "alecwhittington",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "vgen.co": {
+  "url": "https://vgen.co/{}",
+  "urlMain": "https://vgen.co",
+  "username_claimed": "ale120x",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "piapro.jp": {
+  "url": "https://piapro.jp/{}",
+  "urlMain": "https://piapro.jp",
+  "username_claimed": "policep",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "subscribestar.com": {
+  "url": "https://www.subscribestar.com/{}",
+  "urlMain": "https://subscribestar.com",
+  "username_claimed": "spire-of-slime-yonder",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "homestyler.com": {
+  "url": "https://www.homestyler.com/user/{}",
+  "urlMain": "https://homestyler.com",
+  "username_claimed": "pejman_2000",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "kakprosto.ru": {
+  "url": "https://www.kakprosto.ru/profile/{}",
+  "urlMain": "https://kakprosto.ru",
+  "username_claimed": "Bondarenko-Nadezhda",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "fastwork.id": {
+  "url": "https://fastwork.id/user/{}",
+  "urlMain": "https://fastwork.id",
+  "username_claimed": "aafirdaus",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "parfumo.com": {
+  "url": "https://www.parfumo.com/Users/{}",
+  "urlMain": "https://www.parfumo.com",
+  "username_claimed": "Grimdeux",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "coffeemanga.net": {
+  "url": "https://coffeemanga.net/u/{}",
+  "urlMain": "https://coffeemanga.net",
+  "username_claimed": "elenita8",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "freetp.org": {
+  "url": "https://freetp.org/user/{}",
+  "urlMain": "https://freetp.org",
+  "username_claimed": "100Rad",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "mecabricks.com": {
+  "url": "https://mecabricks.com/en/user/{}",
+  "urlMain": "https://mecabricks.com",
+  "username_claimed": "tvkvin",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "market.phantom-node.com": {
+  "url": "https://market.phantom-node.com/profile/{}",
+  "urlMain": "https://market.phantom-node.com",
+  "username_claimed": "Rubik",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "scenepacks.com": {
+  "url": "https://scenepacks.com/creator/{}",
+  "urlMain": "https://scenepacks.com",
+  "username_claimed": "chaszq",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "synthira.ru": {
+  "url": "https://synthira.ru/user/{}",
+  "urlMain": "https://synthira.ru",
+  "username_claimed": "Tyulenik",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wallhaven.cc": {
+  "url": "https://wallhaven.cc/user/{}",
+  "urlMain": "https://wallhaven.cc",
+  "username_claimed": "AksumkA",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "theposterdb.com": {
+  "url": "https://theposterdb.com/user/{}",
+  "urlMain": "https://theposterdb.com",
+  "username_claimed": "murenbreker",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "digimoncard.io": {
+  "url": "https://digimoncard.io/users/{}",
+  "urlMain": "https://digimoncard.io",
+  "username_claimed": "Bayqus",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "ketabnak.com": {
+  "url": "https://www.ketabnak.com/profiles/{}",
+  "urlMain": "https://www.ketabnak.com",
+  "username_claimed": "Lantern",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "kandipad.com": {
+  "url": "https://kandipad.com/profile/{}",
+  "urlMain": "https://kandipad.com",
+  "username_claimed": "cloverclubjester",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "pokemoncard.io": {
+  "url": "https://pokemoncard.io/users/{}",
+  "urlMain": "https://pokemoncard.io",
+  "username_claimed": "Dipplenstorm",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "songmeanings.com": {
+  "url": "https://songmeanings.com/u/{}",
+  "urlMain": "https://songmeanings.com",
+  "username_claimed": "theghostalone",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "wallpapersafari.com": {
+  "url": "https://wallpapersafari.com/user/{}",
+  "urlMain": "https://wallpapersafari.com",
+  "username_claimed": "jamesetta",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "virtualglobetrotting.com": {
+  "url": "https://virtualglobetrotting.com/user/{}",
+  "urlMain": "https://virtualglobetrotting.com",
+  "username_claimed": "DonMartini",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "packsmc.com": {
+  "url": "https://packsmc.com/profile/{}",
+  "urlMain": "https://packsmc.com",
+  "username_claimed": "V1ktor2slow",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "smitesource.com": {
+  "url": "https://smitesource.com/user/{}",
+  "urlMain": "https://smitesource.com",
+  "username_claimed": "christdickson",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "yaustal.com": {
+  "url": "https://yaustal.com/user/{}",
+  "urlMain": "https://yaustal.com",
+  "username_claimed": "Viking",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "comic.studio": {
+  "url": "https://comic.studio/u/{}",
+  "urlMain": "https://comic.studio",
+  "username_claimed": "pande",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "gdziestoja.pl": {
+  "url": "https://www.gdziestoja.pl/user/{}",
+  "urlMain": "https://www.gdziestoja.pl",
+  "username_claimed": "KrzychuS",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "mymoviz.co": {
+  "url": "https://mymoviz.co/user/{}",
+  "urlMain": "https://mymoviz.co",
+  "username_claimed": "Loghmanimh",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "hellopoetry.com": {
+  "url": "https://hellopoetry.com/@{}",
+  "urlMain": "https://hellopoetry.com",
+  "username_claimed": "Lusrena",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "loscomics.lat": {
+  "url": "https://loscomics.lat/u/{}",
+  "urlMain": "https://loscomics.lat",
+  "username_claimed": "inRhe",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "lagonika.gr": {
+  "url": "https://www.lagonika.gr/user/{}",
+  "urlMain": "https://www.lagonika.gr",
+  "username_claimed": "boom",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "modworkshop.net": {
+  "url": "https://modworkshop.net/user/{}",
+  "urlMain": "https://modworkshop.net",
+  "username_claimed": "hw12dev",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "photodune.net": {
+  "url": "https://photodune.net/user/{}",
+  "urlMain": "https://photodune.net",
+  "username_claimed": "halfpoint",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "subhd.tv": {
+  "url": "https://subhd.tv/u/{}",
+  "urlMain": "https://subhd.tv",
+  "username_claimed": "SubKing",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "themeplaza.art": {
+  "url": "https://themeplaza.art/profile/{}",
+  "urlMain": "https://themeplaza.art",
+  "username_claimed": "veemortelle",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "sfx.thelazy.net": {
+  "url": "https://sfx.thelazy.net/users/u/{}",
+  "urlMain": "https://sfx.thelazy.net",
+  "username_claimed": "robharris90",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "ucrazy.org": {
+  "url": "https://ucrazy.org/u/{}",
+  "urlMain": "https://ucrazy.org",
+  "username_claimed": "NikoniX",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "uipacks.wago.io": {
+  "url": "https://uipacks.wago.io/user/{}",
+  "urlMain": "https://uipacks.wago.io",
+  "username_claimed": "atrocity",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "korsordsvar.com": {
+  "url": "https://www.korsordsvar.com/profile/{}",
+  "urlMain": "https://www.korsordsvar.com",
+  "username_claimed": "Sylltas-Pajk",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "somnivores.com": {
+  "url": "https://somnivores.com/user/{}",
+  "urlMain": "https://somnivores.com",
+  "username_claimed": "suncastmoth",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "seoclerk.com": {
+  "url": "https://www.seoclerk.com/user/{}",
+  "urlMain": "https://www.seoclerk.com",
+  "username_claimed": "Seoplux",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "phish.net": {
+  "url": "https://phish.net/user/{}",
+  "urlMain": "https://phish.net",
+  "username_claimed": "phishnet",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "szene1.at": {
+  "url": "https://www.szene1.at/user/{}",
+  "urlMain": "https://www.szene1.at",
+  "username_claimed": "Burton_Boy",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "theduckwebcomics.com": {
+  "url": "https://www.theduckwebcomics.com/user/{}",
+  "urlMain": "https://www.theduckwebcomics.com",
+  "username_claimed": "HandsomePeteBallman",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "crownnote.com": {
+  "url": "https://www.crownnote.com/users/{}",
+  "urlMain": "https://www.crownnote.com",
+  "username_claimed": "milo",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "riptapparel.com": {
+  "url": "https://riptapparel.com/member/{}",
+  "urlMain": "https://riptapparel.com",
+  "username_claimed": "danhoodstudio",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "routinehub.co": {
+  "url": "https://routinehub.co/user/{}",
+  "urlMain": "https://routinehub.co",
+  "username_claimed": "TonyDudley",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "video-bookmark.com": {
+  "url": "https://www.video-bookmark.com/user/{}",
+  "urlMain": "https://www.video-bookmark.com",
+  "username_claimed": "slottywaykasyno",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "bluepanel.bugged.ro": {
+  "url": "https://bluepanel.bugged.ro/profile/{}",
+  "urlMain": "https://bluepanel.bugged.ro",
+  "username_claimed": "tereaamarelofuse",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "The page you were looking for was not found."
+  ]
+ },
+ "foro.laboutique.vip": {
+  "url": "https://foro.laboutique.vip/user/{}",
+  "urlMain": "https://foro.laboutique.vip",
+  "username_claimed": "Admin11",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Not Found"
+  ]
+ },
+ "discussion.tiwariacademy.com": {
+  "url": "https://discussion.tiwariacademy.com/profile/{}",
+  "urlMain": "https://discussion.tiwariacademy.com",
+  "username_claimed": "virat",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Oops! Page Not Found."
+  ]
+ },
+ "experiment.com": {
+  "url": "https://experiment.com/users/{}",
+  "urlMain": "https://experiment.com",
+  "username_claimed": "awilson2",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "mce-error-response"
+  ]
+ },
+ "mytinyphone.com": {
+  "url": "https://www.mytinyphone.com/profile/{}",
+  "urlMain": "https://www.mytinyphone.com",
+  "username_claimed": "zubaidaramdjan",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Profile does not exist"
+  ]
+ },
+ "stylevore.com": {
+  "url": "https://www.stylevore.com/user/{}",
+  "urlMain": "https://www.stylevore.com",
+  "username_claimed": "north",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Whoops! Page Not Found"
+  ]
+ },
+ "se.tom.ru": {
+  "url": "http://se.tom.ru/user/{}",
+  "urlMain": "http://se.tom.ru",
+  "username_claimed": "AXEL",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Внимание! Обнаружена ошибка"
+  ]
+ },
+ "userstyles.world": {
+  "url": "https://userstyles.world/user/{}",
+  "urlMain": "https://userstyles.world",
+  "username_claimed": "vednoc",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "User not found"
+  ]
+ },
+ "mysku.club": {
+  "url": "https://mysku.club/profile/{}",
+  "urlMain": "https://mysku.club",
+  "username_claimed": "starson",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "system-messages-error"
+  ]
+ },
+ "subdl.com": {
+  "url": "https://subdl.com/u/{}",
+  "urlMain": "https://subdl.com",
+  "username_claimed": "NaszMie",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Not Found"
+  ]
+ },
+ "dub.uu.nl": {
+  "url": "https://dub.uu.nl/nl/users/{}",
+  "urlMain": "https://dub.uu.nl",
+  "username_claimed": "veen0027",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Pagina niet gevonden"
+  ]
+ },
+ "exposurehub.net": {
+  "url": "https://www.exposurehub.net/user/{}",
+  "urlMain": "https://www.exposurehub.net",
+  "username_claimed": "stefan",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Creator Not Found | Exposure HUB"
+  ]
+ },
+ "kinokong.day": {
+  "url": "https://kinokong.day/user/{}",
+  "urlMain": "https://kinokong.day",
+  "username_claimed": "bestmax",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Внимание, обнаружена ошибка"
+  ]
+ },
+ "politikus.info": {
+  "url": "https://politikus.info/user/{}",
+  "urlMain": "https://politikus.info",
+  "username_claimed": "Apolitikus",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Внимание, обнаружена ошибка"
+  ]
+ },
+ "superhivemarket.com": {
+  "url": "https://superhivemarket.com/creators/{}",
+  "urlMain": "https://superhivemarket.com",
+  "username_claimed": "xane-studios",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "ShaderError"
+  ]
+ },
+ "convoke.games": {
+  "url": "https://convoke.games/@{}",
+  "urlMain": "https://convoke.games",
+  "username_claimed": "Vash",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Profile not found | Convoke"
+  ]
+ },
+ "overgrow.com": {
+  "url": "https://overgrow.com/u/{}",
+  "urlMain": "https://overgrow.com",
+  "username_claimed": "LemonadeJoe",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "discourse-error"
+  ]
+ },
+ "thesportsdb.com": {
+  "url": "https://www.thesportsdb.com/user/{}",
+  "urlMain": "https://www.thesportsdb.com",
+  "username_claimed": "smudgie",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "User not found"
+  ]
+ },
+ "warhistory.org": {
+  "url": "https://warhistory.org/@{}",
+  "urlMain": "https://warhistory.org",
+  "username_claimed": "fah",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "Page not found"
+  ]
+ },
+ "universal-blue.discourse.group": {
+  "url": "https://universal-blue.discourse.group/u/{}",
+  "urlMain": "https://universal-blue.discourse.group",
+  "username_claimed": "system",
+  "errorType": "message",
+  "unverified": true,
+  "errorMsg": [
+   "discourse-error"
+  ]
+ },
+ "med2.ru": {
+  "url": "https://www.med2.ru/user.php?login={}",
+  "urlMain": "https://med2.ru",
+  "username_claimed": "cnti",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "smolensk2.ru": {
+  "url": "https://www.smolensk2.ru/user.php?login={}",
+  "urlMain": "https://smolensk2.ru",
+  "username_claimed": "corsica",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "trainorders.com": {
+  "url": "https://www.trainorders.com/profile/user.php?user={}",
+  "urlMain": "https://trainorders.com",
+  "username_claimed": "MOCOCOMIKE",
+  "errorType": "status_code",
+  "unverified": true
+ },
+ "atlasobscura.com": {
+  "url": "https://www.atlasobscura.com/users/{}",
+  "urlMain": "https://atlasobscura.com",
+  "username_claimed": "anhie",
+  "errorType": "status_code",
+  "unverified": true
  }
 }

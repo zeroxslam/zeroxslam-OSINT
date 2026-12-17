@@ -1,25 +1,28 @@
 """
-calibrate_sites.py - give every unverified site in data.json a real signature.
+calibrate_sites.py - the site list's own verification pass.
 
-For each site it asks the site about usernames that cannot exist. What comes
-back decides how a real lookup may read that site later:
+Every site marked "unverified" is asked about a username that cannot exist.
+What comes back decides whether the site stays in the list at all:
 
   answers_not_found  the site says "no such user" for nonsense, so a real
-                     "not found" from it can be trusted
-  answers_found      the site says "found" for nonsense: broken, never trusted
-  blocked            refused us, timed out, or a login wall: never trusted
-  needs_js           a 200 that is only a script shell: never trusted
+                     "not found" from it means something: it stays, and the
+                     unverified mark comes off
+  answers_found      the site says "found" for nonsense: it lies, so it goes
+  blocked            refused us, timed out, or a login wall: it cannot answer
+                     from this network, so it goes
+  needs_js           a 200 that is only a script shell: it cannot answer, so
+                     it goes
 
-Saves into data.json as "calibration": "<signature>", so it runs once.
-Re-running skips sites that already have one; --redo forces them.
+Run it once on the network the tool will be used from. It edits data.json in
+place and prints what it removed and why. Re-running only touches sites that
+are still marked unverified.
 
-    python calibrate_sites.py [--limit N] [--threads N] [--redo]
+    python calibrate_sites.py [--threads N] [--dry-run]
 """
 from __future__ import annotations
 
 import json
 import random
-import re
 import string
 import sys
 import time
@@ -41,7 +44,7 @@ def nonsense():
     return "zq" + "".join(random.choice(string.ascii_lowercase) for _ in range(10))
 
 
-def signature_for(site, info, timeout=10):
+def signature_for(info, timeout=10):
     """Ask one site about one username that cannot exist."""
     url = str(info.get("url") or "").replace("{}", nonsense())
     try:
@@ -65,31 +68,23 @@ def signature_for(site, info, timeout=10):
     for mark in NOT_FOUND_MARKS:
         if mark in low:
             return "answers_not_found", mark
-    # a 200 with a real page for a name nobody has: the site answers "found"
-    # to everything, so its answers say nothing about a real username
     return "answers_found", "page for a name that cannot exist"
 
 
 def main():
     args = sys.argv[1:]
-    limit = int(args[args.index("--limit") + 1]) if "--limit" in args else 0
     threads = int(args[args.index("--threads") + 1]) if "--threads" in args else 40
-    redo = "--redo" in args
-    path = "data.json"
-    data = json.load(open(path, encoding="utf-8"))
+    dry = "--dry-run" in args
+    data = json.load(open("data.json", encoding="utf-8"))
     todo = [(n, i) for n, i in data.items()
-            if isinstance(i, dict) and i.get("unverified")
-            and (redo or not i.get("calibration"))]
-    if limit:
-        todo = todo[:limit]
-    print("to calibrate: %d (threads %d)" % (len(todo), threads), flush=True)
+            if isinstance(i, dict) and i.get("unverified")]
+    print("unverified sites: %d (threads %d)" % (len(todo), threads), flush=True)
     t0 = time.time()
-    counts = {}
-    done = 0
+    results = {}
 
     def work(pair):
         name, info = pair
-        sig, why = signature_for(name, info)
+        sig, why = signature_for(info)
         return name, sig, why
 
     with ThreadPoolExecutor(max_workers=max(1, threads)) as pool:
@@ -99,16 +94,27 @@ def main():
                 name, sig, why = fut.result()
             except Exception:
                 continue
-            data[name]["calibration"] = sig
-            data[name]["calibration_note"] = why
-            counts[sig] = counts.get(sig, 0) + 1
-            done += 1
-            if done % 100 == 0:
-                print("%d/%d  %s  [%.0fs]" % (done, len(todo), counts, time.time() - t0), flush=True)
-                json.dump(data, open(path, "w", encoding="utf-8"),
-                          ensure_ascii=False, indent=1)
-    json.dump(data, open(path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print("done %d in %.0fs: %s" % (done, time.time() - t0, counts))
+            results[name] = (sig, why)
+            if len(results) % 200 == 0:
+                print("  %d/%d  [%.0fs]" % (len(results), len(todo), time.time() - t0),
+                      flush=True)
+
+    kept = [n for n, (sig, _) in results.items() if sig == "answers_not_found"]
+    gone = {n: sig for n, (sig, _) in results.items() if sig != "answers_not_found"}
+    print("kept %d | removed %d %s | %.0fs"
+          % (len(kept), len(gone),
+             {k: list(gone.values()).count(k) for k in set(gone.values())},
+             time.time() - t0), flush=True)
+    if dry:
+        print("dry run: data.json not changed")
+        return
+    for name in kept:
+        data[name].pop("unverified", None)
+        data[name]["calibration"] = "answers_not_found"
+    for name in gone:
+        del data[name]                       # a site that cannot answer is not a site
+    json.dump(data, open("data.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("data.json now holds %d sites" % (len(data) - 1))
 
 
 if __name__ == "__main__":
