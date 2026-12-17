@@ -70,18 +70,18 @@ async function proxyAvatar(res, url) {
   }
 }
 
-/** Open a link in Firefox, whatever browser is showing this page. The response
- *  waits only for the process to start, never for the browser to close. */
-function openInFirefox(target) {
-  const attempts = [
-    ['firefox', [target]],
-    ['firefox-esr', [target]],
-    ['xdg-open', [target]],
-  ];
+/** Open a link in whatever browser the machine has set as its default. The
+ *  response waits only for the process to start, never for the browser to close. */
+function openInDefaultBrowser(target) {
+  const attempts = process.platform === 'darwin'
+    ? [['open', [target]]]
+    : process.platform === 'win32'
+      ? [['cmd', ['/c', 'start', '', target]]]
+      : [['xdg-open', [target]], ['firefox', [target]], ['firefox-esr', [target]]];
   return new Promise((resolve) => {
     const tryFrom = (i) => {
       if (i >= attempts.length) {
-        resolve({ ok: false, error: 'مفيش فايرفوكس ولا xdg-open على الجهاز' });
+        resolve({ ok: false, error: 'مفيش متصفح افتراضي ولا xdg-open على الجهاز' });
         return;
       }
       const [cmd, args] = attempts[i];
@@ -96,7 +96,7 @@ function openInFirefox(target) {
         if (done) return;
         done = true;
         child.unref();
-        resolve({ ok: true, via: cmd });
+        resolve({ ok: true, via: 'default' });
       });
     };
     tryFrom(0);
@@ -156,7 +156,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (req.method === 'POST' && url.pathname === '/api/open') {
-    // A result link must open in Firefox, not in whatever browser shows this page.
+    // A result link must open in the default browser, not in whatever browser shows this page.
     let body = null;
     try {
       const raw = await readBody(req, 8 * 1024);
@@ -175,7 +175,7 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: false, error: 'اللينك لازم يبدأ بـ http أو https' }));
       return;
     }
-    const opened = await openInFirefox(target.toString());
+    const opened = await openInDefaultBrowser(target.toString());
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(opened));
     return;
