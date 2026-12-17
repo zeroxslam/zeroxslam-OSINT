@@ -23,6 +23,9 @@ import json
 import os
 import queue
 import re
+import shutil
+import socket
+import subprocess
 import secrets
 import string
 import sys
@@ -2895,6 +2898,99 @@ def name_verify_link(url, platform, timeout=NAME_VERIFY_TIMEOUT):
 
 
 
+# ---- reverse-image tool (the node server in reverse-image/) -------------
+REVERSE_IMAGE_DIR = Path(__file__).resolve().parent / "reverse-image"
+REVERSE_IMAGE_URL = "http://127.0.0.1:8765"
+REVERSE_IMAGE_PORT = 8765
+
+
+def reverse_port_open(port=REVERSE_IMAGE_PORT, timeout=0.5):
+    """True when something is already answering on the port."""
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+class ReverseImageServer:
+    """Runs the reverse-image node server beside the app and stops it with the
+    app. The work happens on a worker thread; the UI only reads the flags."""
+
+    def __init__(self, folder=None, url=REVERSE_IMAGE_URL, port=REVERSE_IMAGE_PORT):
+        self.folder = Path(folder) if folder is not None else REVERSE_IMAGE_DIR
+        self.url = url
+        self.port = port
+        self.proc = None
+        self.reused = False          # True when a server was already running
+        self.state = "starting"      # starting | ready | skipped | failed
+        self.message = "بجرّب أشغّل أداة الصور..."
+
+    def start(self):
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        try:
+            if reverse_port_open(self.port):
+                self.reused = True
+                self.state = "ready"
+                self.message = "أداة الصور شغالة بالفعل على %s" % self.url
+                return
+            if not (self.folder / "server.mjs").is_file():
+                self.state = "skipped"
+                self.message = "مجلد reverse-image مش موجود جنب التطبيق، فأداة الصور مش هتشتغل."
+                return
+            node = shutil.which("node")
+            if not node:
+                self.state = "skipped"
+                self.message = "مفيش node متثبت على الجهاز، فأداة الصور مش هتشتغل. التطبيق شغال عادي."
+                return
+            if not (self.folder / "node_modules").is_dir():
+                self.state = "skipped"
+                self.message = ("مكتبات أداة الصور مش متثبتة. افتح الطرفية في مجلد reverse-image "
+                                "واعمل npm install، وبعدها شغّل التطبيق تاني.")
+                return
+            self.proc = subprocess.Popen(
+                [node, "server.mjs"], cwd=str(self.folder),
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=True)
+            deadline = time.time() + 20
+            while time.time() < deadline:
+                if reverse_port_open(self.port):
+                    self.state = "ready"
+                    self.message = "أداة الصور شغالة على %s" % self.url
+                    return
+                if self.proc.poll() is not None:
+                    break
+                time.sleep(0.25)
+            self._kill()
+            self.state = "failed"
+            self.message = ("أداة الصور مش راضية تشتغل. جرّب npm start جوه مجلد reverse-image "
+                            "عشان تشوف الخطأ.")
+        except Exception as exc:                     # never take the app down with it
+            self._kill()
+            self.state = "failed"
+            self.message = "أداة الصور وقفت: %s" % exc
+
+    def _kill(self):
+        proc, self.proc = self.proc, None
+        if proc is None or proc.poll() is not None:
+            return
+        try:
+            proc.terminate()
+            proc.wait(timeout=4)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+
+    def stop(self):
+        if self.reused:                              # somebody else's server: leave it
+            return
+        self._kill()
+
+
 class App(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -2912,6 +3008,9 @@ class App(ctk.CTk):
 
         self._icon_path = None
         self._set_icon()
+
+        # the reverse-image tool starts with the app and dies with it
+        self.reverse = ReverseImageServer()
 
         self.sites = self._load_sites()
         # the count goes in the window title, so the list that actually loaded
@@ -2977,6 +3076,8 @@ class App(ctk.CTk):
 
         self._build_ui()
         self._fit_header()
+        self.reverse.start()
+        self.after(400, self._reverse_poll)
         saved_mode = str(self.cfg.get("mode", "") or "")
         if saved_mode in MODE_LABELS and saved_mode != "username":
             self._set_mode(MODE_LABELS[saved_mode])
@@ -3080,7 +3181,47 @@ class App(ctk.CTk):
 
     def _on_close(self):
         self._save_config()
+        rev = getattr(self, "reverse", None)
+        if rev is not None:
+            try:
+                rev.stop()
+            except Exception:
+                pass
         self.destroy()
+
+    def _reverse_poll(self):
+        """Follow the background start without blocking the window."""
+        rev = getattr(self, "reverse", None)
+        if rev is None:
+            return
+        if rev.state == "starting":
+            self.after(400, self._reverse_poll)
+            return
+        btn = getattr(self, "image_btn", None)
+        if btn is not None:
+            try:
+                btn.configure(state="normal" if rev.state == "ready" else "disabled")
+            except Exception:
+                pass
+        # only a problem needs saying: when it is running, the button being
+        # enabled is the signal and the ready hint stays as it was
+        lbl = getattr(self, "status_lbl", None)
+        if lbl is not None and rev.state in ("skipped", "failed") and rev.message:
+            try:
+                lbl.configure(text=rtl(rev.message))
+            except Exception:
+                pass
+
+    def open_image_tool(self):
+        """Open the reverse-image page in the default browser."""
+        rev = getattr(self, "reverse", None)
+        if rev is None or rev.state != "ready":
+            return
+        if not open_link(rev.url):
+            try:
+                self.status_lbl.configure(text=rtl("المتصفح مفتحش. اللينك: %s" % rev.url))
+            except Exception:
+                pass
 
     @staticmethod
     def _alive(win):
@@ -3182,6 +3323,14 @@ class App(ctk.CTk):
             for _lbl in ("IP", "Domain", "Email", "Phone"):
                 self._small_btn(mode_row, _lbl,
                                 lambda v=_lbl: self._set_mode(v)).pack(side="left", padx=(6, 0))
+        # opens the reverse-image page in the default browser; enabled once the
+        # bundled server answers
+        self.image_btn = self._small_btn(left, "Image tool", self.open_image_tool, width=96)
+        self.image_btn.pack(anchor="w", pady=(0, 4))
+        try:
+            self.image_btn.configure(state="disabled")
+        except Exception:
+            pass
         right = ctk.CTkFrame(head, fg_color=BG)
         right.pack(side="right", anchor="n")
         zoom = ctk.CTkFrame(right, fg_color=BG)
@@ -3202,6 +3351,7 @@ class App(ctk.CTk):
         for text, cmd in (("Report", self.export_report), ("History", self.open_history),
                           ("Settings", self.open_settings)):
             self._small_btn(right, text, cmd).pack(side="left", padx=(8, 0))
+
 
         # search card
         card = ctk.CTkFrame(wrap, fg_color=CARD, corner_radius=12, border_width=1, border_color=BORDER)
@@ -5688,3 +5838,4 @@ class App(ctk.CTk):
 
 if __name__ == "__main__":
     App().mainloop()
+
