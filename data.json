@@ -23,12 +23,6 @@
   "urlMain": "https://www.7cups.com/",
   "username_claimed": "blue"
  },
- "9GAG": {
-  "errorType": "status_code",
-  "url": "https://www.9gag.com/u/{}",
-  "urlMain": "https://www.9gag.com/",
-  "username_claimed": "blue"
- },
  "About.me": {
   "errorType": "status_code",
   "url": "https://about.me/{}",
@@ -2247,13 +2241,6 @@
   "errorType": "message",
   "url": "https://robertsspaceindustries.com/citizens/{}",
   "urlMain": "https://robertsspaceindustries.com/",
-  "username_claimed": "blue"
- },
- "Status Cafe": {
-  "errorMsg": "Page Not Found",
-  "errorType": "message",
-  "url": "https://status.cafe/users/{}",
-  "urlMain": "https://status.cafe/",
   "username_claimed": "blue"
  },
  "Steam Community (Group)": {
@@ -6925,14 +6912,6 @@
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
  },
- "askmen.com": {
-  "url": "https://www.askmen.com/u/{}/guyq",
-  "urlMain": "https://askmen.com",
-  "username_claimed": "DonnieWin",
-  "errorType": "status_code",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
  "AskTUG": {
   "url": "https://asktug.com/u/{}",
   "urlMain": "https://asktug.com/",
@@ -10205,14 +10184,6 @@
   "url": "https://en.groupio.app/user/{}",
   "urlMain": "https://en.groupio.app",
   "username_claimed": "Velocityedit80",
-  "errorType": "status_code",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
- "en.illogicopedia.org": {
-  "url": "https://en.illogicopedia.org/wiki/User:{}",
-  "urlMain": "https://en.illogicopedia.org/",
-  "username_claimed": "admin",
   "errorType": "status_code",
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
