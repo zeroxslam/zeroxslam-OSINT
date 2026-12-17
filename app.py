@@ -2845,10 +2845,12 @@ def name_rows_for_platform(platform, items, limit, name="", rejected=None):
             continue
         handle = name_handle_from_url(url, platform)
         if not handle:
-            handle = name_handle_from_text(item["title"]) or name_handle_from_text(item["snippet"])
-            if not handle:
-                continue
-            url = cfg["url"].format(handle=handle)
+            # A row may only come from a profile URL that was actually seen.
+            # Building one out of the title or the snippet reports an account
+            # nobody showed us, so the result is dropped instead of invented.
+            if rejected is not None:
+                rejected.append({"platform": platform, "url": url})
+            continue
         if not name_carries_query(name, item.get("title", ""), item.get("snippet", ""), handle):
             if rejected is not None:
                 rejected.append({"platform": platform, "handle": handle, "url": url})
