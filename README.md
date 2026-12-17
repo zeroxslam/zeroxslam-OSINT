@@ -30,10 +30,6 @@ sudo apt update
 sudo apt install -y nodejs npm chromium
 node -v
 
-# keep Firefox as the default browser
-xdg-settings set default-web-browser firefox.desktop
-xdg-settings get default-web-browser
-
 # reverse-image: its packages, then start it
 cd reverse-image
 npm install
@@ -52,10 +48,9 @@ What each part does:
   no `error:` line in the output.
 - `nodejs`, `npm` and `chromium` are for the reverse-image tool only; the Python
   app does not use them. `node -v` must print `v20` or newer.
-- Chromium installs alongside Firefox. It does not replace it, does not change
-  it, and does not touch its profile, settings or data: the reverse-image tool
-  drives it in the background. `xdg-settings get` should print
-  `firefox.desktop`.
+- `chromium` is installed for the reverse-image tool only. The tool runs it in
+  the background with no window, and it closes itself after each search. Nothing
+  else on the system is changed, and Firefox is not touched.
 - `npm install` should end with a line like `added 85 packages`.
 - `npm start` should print:
 
