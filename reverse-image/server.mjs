@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
 import { search } from './runner.mjs';
 import { resolveOwners } from './resolve.mjs';
 import { launchBrowser } from './engines/util.mjs';
@@ -69,6 +70,39 @@ async function proxyAvatar(res, url) {
   }
 }
 
+/** Open a link in Firefox, whatever browser is showing this page. The response
+ *  waits only for the process to start, never for the browser to close. */
+function openInFirefox(target) {
+  const attempts = [
+    ['firefox', [target]],
+    ['firefox-esr', [target]],
+    ['xdg-open', [target]],
+  ];
+  return new Promise((resolve) => {
+    const tryFrom = (i) => {
+      if (i >= attempts.length) {
+        resolve({ ok: false, error: 'مفيش فايرفوكس ولا xdg-open على الجهاز' });
+        return;
+      }
+      const [cmd, args] = attempts[i];
+      let done = false;
+      const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
+      child.on('error', () => {
+        if (done) return;
+        done = true;
+        tryFrom(i + 1);
+      });
+      child.on('spawn', () => {
+        if (done) return;
+        done = true;
+        child.unref();
+        resolve({ ok: true, via: cmd });
+      });
+    };
+    tryFrom(0);
+  });
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${HOST}:${PORT}`);
 
@@ -119,6 +153,31 @@ const server = http.createServer(async (req, res) => {
     } finally {
       if (tmp) fs.rm(tmp, { force: true }, () => {});
     }
+    return;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/open') {
+    // A result link must open in Firefox, not in whatever browser shows this page.
+    let body = null;
+    try {
+      const raw = await readBody(req, 8 * 1024);
+      body = JSON.parse(raw.toString('utf8') || '{}');
+    } catch {
+      body = null;
+    }
+    let target = null;
+    try {
+      target = new URL(String((body && body.url) || ''));
+    } catch {
+      target = null;
+    }
+    if (!target || (target.protocol !== 'http:' && target.protocol !== 'https:')) {
+      res.writeHead(400, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: 'اللينك لازم يبدأ بـ http أو https' }));
+      return;
+    }
+    const opened = await openInFirefox(target.toString());
+    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(opened));
     return;
   }
   if (req.method === 'GET' && url.pathname === '/api/engines') {
