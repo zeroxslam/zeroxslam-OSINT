@@ -53,3 +53,34 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
+
+-------------------------------------------------------------------------------
+
+Third-party projects this tool relies on
+
+Each project is named with the licence it is under. The full text of every
+licence, and exactly what we take from each project, is in CREDITS.md.
+
+Data - the site lists in data.json:
+  Sherlock Project              MIT           https://github.com/sherlock-project/sherlock
+  Maigret, by Soxoj             MIT           https://github.com/soxoj/maigret
+
+The tool this fork started from:
+  Twm3 - Users, mo-hussien-20   MIT           https://github.com/mo-hussien-20/Twm3-User-Osint
+
+Installed as dependencies and called at runtime, not bundled with this code:
+  holehe, by megadose           GPL-3.0       https://github.com/megadose/holehe
+  customtkinter                 MIT           https://github.com/TomSchimansky/CustomTkinter
+  pillow                        MIT-CMU       https://github.com/python-pillow/Pillow
+  requests                      Apache-2.0    https://github.com/psf/requests
+  pysocks                       BSD-3-Clause  https://github.com/Anorov/PySocks
+  python-bidi                   LGPL-3.0      https://github.com/MeirKriheli/python-bidi
+  arabic-reshaper               MIT           https://github.com/mpcabd/python-arabic-reshaper
+
+Shipped with Python itself:
+  Python                        PSF licence   https://www.python.org/psf/license/
+  Tk                            BSD-style     https://www.tcl.tk/software/tcltk/license.html
+
+holehe is GPL-3.0. It is not part of this program's source: the Email tab
+imports the installed package at runtime, and no holehe code is copied into
+this repository.

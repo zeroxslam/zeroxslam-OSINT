@@ -33,10 +33,10 @@ further down.
 
 A desktop app for finding where a person or a handle appears online.
 
-- **Username lookup** - type a username and it is checked against 481 sites,
+- **Username lookup** - type a username and it is checked against 2,286 sites,
   with the social platforms checked first.
 - **Name search** - type a display name. It searches the web for that name,
-  runs the same name as candidate usernames against the 481 sites, and reads
+  runs the same name as candidate usernames against the 2,286 sites, and reads
   each platform's own profile page. Instagram and Facebook are read live
   through public routes, with a dated archive copy as the fallback.
 
@@ -115,7 +115,7 @@ If `python` is not on PATH on Windows, use `py app.py`.
   falls through to the archive and is never reported as "not found".
 - archive.org rate-limits: more than a few runs in a couple of minutes will
   make the archive rows fail with a connection error.
-- A name search with the full 481-site pass takes minutes, because every
+- A name search with the full 2,286-site pass takes minutes, because every
   candidate username is checked against every site.
 
 ## Credits
@@ -142,6 +142,19 @@ refuses or times out, and any that answers with a script shell. What survives
 loses the `unverified` mark, so a later "not found" from it means something.
 It edits `data.json` in place. Expect roughly 3 to 6 minutes for the whole list
 on a home connection, and run it again whenever the list changes.
+
+## Third-party
+
+The tool leans on other people's work, and each project keeps its own licence.
+The full text of every licence, and exactly what we take from each project, is
+in [CREDITS.md](CREDITS.md).
+
+- **Sherlock** - the original site list in `data.json` (MIT)
+- **Maigret** by Soxoj - the additional site entries merged into `data.json` (MIT)
+- **Twm3 - Users** by mo-hussien-20 - the tool this fork started from (MIT)
+- **holehe** by megadose - the Email tab runs it as an installed dependency (GPL-3.0)
+- **customtkinter** (MIT), **pillow** (MIT-CMU), **requests** (Apache-2.0),
+  **pysocks** (BSD-3-Clause), **python-bidi** (LGPL-3.0), **arabic-reshaper** (MIT)
 
 ## License
 
