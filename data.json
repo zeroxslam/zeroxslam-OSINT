@@ -417,12 +417,6 @@
   "urlProbe": "https://www.chess.com/callback/user/valid?username={}",
   "username_claimed": "blue"
  },
- "Choice Community": {
-  "errorType": "status_code",
-  "url": "https://choice.community/u/{}/summary",
-  "urlMain": "https://choice.community/",
-  "username_claimed": "gordon"
- },
  "Clapper": {
   "errorType": "status_code",
   "url": "https://clapperapp.com/{}",
@@ -860,14 +854,6 @@
   "url": "https://framapiaf.org/@{}",
   "urlMain": "https://framapiaf.org",
   "username_claimed": "pylapp"
- },
- "Freelancer": {
-  "errorMsg": "\"users\":{}",
-  "errorType": "message",
-  "url": "https://www.freelancer.com/u/{}",
-  "urlMain": "https://www.freelancer.com/",
-  "urlProbe": "https://www.freelancer.com/api/users/0.1/users?usernames%5B%5D={}&compact=true",
-  "username_claimed": "red0xff"
  },
  "Freesound": {
   "errorType": "status_code",
@@ -2105,13 +2091,6 @@
   "urlMain": "https://www.slant.co/",
   "username_claimed": "blue"
  },
- "Slashdot": {
-  "errorMsg": "user you requested does not exist",
-  "errorType": "message",
-  "url": "https://slashdot.org/~{}",
-  "urlMain": "https://slashdot.org",
-  "username_claimed": "blue"
- },
  "SlideShare": {
   "errorType": "message",
   "errorMsg": "<title>Page no longer exists</title>",
@@ -3003,14 +2982,6 @@
   "errorType": "status_code",
   "url": "https://pikabu.ru/@{}",
   "urlMain": "https://pikabu.ru/",
-  "username_claimed": "blue"
- },
- "Pinterest": {
-  "errorType": "status_code",
-  "errorUrl": "https://www.pinterest.com/",
-  "url": "https://www.pinterest.com/{}/",
-  "urlProbe": "https://www.pinterest.com/oembed.json?url=https://www.pinterest.com/{}/",
-  "urlMain": "https://www.pinterest.com/",
   "username_claimed": "blue"
  },
  "pr0gramm": {
@@ -4125,14 +4096,6 @@
   "url": "https://liveangarsk.ru/users/{}",
   "urlMain": "https://liveangarsk.ru",
   "username_claimed": "corerec",
-  "errorType": "status_code",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
- "999.md": {
-  "url": "https://999.md/ru/profile/{}",
-  "urlMain": "https://999.md",
-  "username_claimed": "ivanov25",
   "errorType": "status_code",
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
@@ -8074,14 +8037,6 @@
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
  },
- "choice.community": {
-  "url": "https://choice.community/u/{}",
-  "urlMain": "https://choice.community/",
-  "username_claimed": "adam",
-  "errorType": "status_code",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
  "choicervoicerpacks.org": {
   "url": "https://choicervoicerpacks.org/creators/{}",
   "urlMain": "https://choicervoicerpacks.org",
@@ -8738,14 +8693,6 @@
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
  },
- "community.quicken.com": {
-  "url": "https://community.quicken.com/profile/{}",
-  "urlMain": "https://community.quicken.com",
-  "username_claimed": "Chris_QPW",
-  "errorType": "status_code",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
  "community.quickfile.co.uk": {
   "url": "https://community.quickfile.co.uk/u/{}",
   "urlMain": "https://community.quickfile.co.uk/",
@@ -8782,14 +8729,6 @@
   "url": "https://community.saillogger.com/user/{}",
   "urlMain": "https://community.saillogger.com",
   "username_claimed": "mshulman",
-  "errorType": "status_code",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
- "community.seequent.com": {
-  "url": "https://community.seequent.com/profile/{}",
-  "urlMain": "https://community.seequent.com",
-  "username_claimed": "AbdelkaderNoui",
   "errorType": "status_code",
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
@@ -8838,14 +8777,6 @@
   "url": "https://community.varcitynetwork.com/user/{}",
   "urlMain": "https://community.varcitynetwork.com",
   "username_claimed": "bath44ahmed",
-  "errorType": "status_code",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
- "community.watchguard.com": {
-  "url": "https://community.watchguard.com/watchguard-community/profile/{}",
-  "urlMain": "https://community.watchguard.com",
-  "username_claimed": "Bruce_Briggs",
   "errorType": "status_code",
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
@@ -10268,14 +10199,6 @@
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
  },
- "equaldex.com": {
-  "url": "https://www.equaldex.com/user/{}",
-  "urlMain": "https://equaldex.com",
-  "username_claimed": "aaronschliem",
-  "errorType": "status_code",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
  "es.gtainside.com": {
   "url": "https://es.gtainside.com/profile/{}",
   "urlMain": "https://es.gtainside.com",
@@ -10698,14 +10621,6 @@
   "url": "https://fedorabr.org/profile/{}",
   "urlMain": "https://fedorabr.org",
   "username_claimed": "marcosrai",
-  "errorType": "status_code",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
- "feministwiki.org": {
-  "url": "https://feministwiki.org/wiki/User:{}",
-  "urlMain": "https://feministwiki.org",
-  "username_claimed": "AlanHenness",
   "errorType": "status_code",
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
@@ -11481,14 +11396,6 @@
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
  },
- "forum.mathforu.com": {
-  "url": "https://forum.mathforu.com/user/{}",
-  "urlMain": "https://forum.mathforu.com",
-  "username_claimed": "noemi",
-  "errorType": "status_code",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
  "forum.mattermost.org": {
   "url": "https://forum.mattermost.org/u/{}",
   "urlMain": "https://forum.mattermost.org/",
@@ -11773,14 +11680,6 @@
   "url": "https://forum.uniapanstw.pl/user/{}",
   "urlMain": "https://forum.uniapanstw.pl",
   "username_claimed": "joanna-izabela",
-  "errorType": "status_code",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
- "forum.up-community.org": {
-  "url": "https://forum.up-community.org/profile/{}",
-  "urlMain": "https://forum.up-community.org",
-  "username_claimed": "ddd_sol",
   "errorType": "status_code",
   "calibration": "answers_not_found",
   "calibration_note": "http 404"
