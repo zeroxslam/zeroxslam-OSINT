@@ -3,3 +3,4 @@ pillow
 requests
 pysocks
 python-bidi
+arabic-reshaper

@@ -150,8 +150,13 @@ VERDICT_AR = {
 
 def as_text(result):
     lines = ["=== %s ===" % (result["domain"] or result["target"] or "?"), ""]
-    lines.append("verdict : %s   (%s)" % (result["verdict"].upper(),
-                                          VERDICT_AR.get(result["verdict"], "")))
+    lines.append("verdict : %s" % result["verdict"].upper())
+    arabic_verdict = VERDICT_AR.get(result["verdict"], "")
+    if arabic_verdict:
+        # The Arabic goes on its own line. Tk draws left to right, so Arabic
+        # put after Latin on the same line comes out unreadable however it is
+        # reordered - the two directions have to be on separate lines.
+        lines.append("          %s" % arabic_verdict)
     lines.append("score   : %d / 100" % result["score"])
     host = result.get("host")
     if host:

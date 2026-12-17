@@ -68,18 +68,72 @@ try:
 except Exception:
     _bidi_display = None
 
+# Shaping is the other half: without it the letters are drawn in their isolated
+# forms and an Arabic word looks like separate letters in the wrong order.
+try:
+    import arabic_reshaper as _reshaper
+except Exception:
+    _reshaper = None
+
 _ARABIC_RE = re.compile(r"[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
+
+
+def rtl_line(line):
+    """One line of Arabic, shaped and reordered into the order Tk draws."""
+    if not line or not _ARABIC_RE.search(line):
+        return line
+    out = line
+    if _reshaper is not None:
+        try:
+            out = _reshaper.reshape(out)
+        except Exception:
+            out = line
+    if _bidi_display is not None:
+        try:
+            out = _bidi_display(out)
+        except Exception:
+            pass
+    return out
 
 
 def rtl(text):
     """A line that has Arabic in it, reordered for Tk. Everything else untouched."""
-    if not _bidi_display or not text or not _ARABIC_RE.search(text):
+    if not text or not _ARABIC_RE.search(text):
         return text
+    return "\n".join(rtl_line(line) for line in text.split("\n"))
+
+
+def insert_rtl(box, text, base=13):
+    """Write text into a results box so Arabic is readable.
+
+    Two things have to be true for an Arabic line to come out right in Tk: the
+    line is shaped and reordered before it is written, and the font it is drawn
+    with carries Arabic glyphs. The box's monospace font does not, so an Arabic
+    line is written with a tag that switches to the UI font. Latin lines are
+    written exactly as before, character for character.
+    """
+    inner = getattr(box, "_textbox", box)
     try:
-        return "\n".join(_bidi_display(line) if _ARABIC_RE.search(line) else line
-                         for line in text.split("\n"))
+        inner.tag_configure("arabic", font=("Segoe UI", int(ui_px(base))))
     except Exception:
-        return text
+        pass
+    try:
+        inner.delete("1.0", "end")
+    except Exception:
+        pass
+    for index, line in enumerate((text or "").split("\n")):
+        if index:
+            inner.insert("end", "\n")
+        if _ARABIC_RE.search(line):
+            # the indent is written before the shaped run, so it stays on the
+            # left where it was put instead of being reordered into the text
+            stripped = line.lstrip(" ")
+            pad = line[:len(line) - len(stripped)]
+            if pad:
+                inner.insert("end", pad)
+            inner.insert("end", rtl_line(stripped), "arabic")
+        else:
+            inner.insert("end", line)
 
 
 # ---------------------------------------------------------------------
@@ -3693,8 +3747,7 @@ class App(ctk.CTk):
 
     def _tool_show(self, text):
         try:
-            self.tool_panel.out.delete("1.0", "end")
-            self.tool_panel.out.insert("end", rtl(text))
+            insert_rtl(self.tool_panel.out, text)
         except Exception:
             pass
 
