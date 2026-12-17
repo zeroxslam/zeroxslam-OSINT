@@ -11,94 +11,74 @@ everything else is the original author's.
 ## Install and run (Linux, including Kali)
 
 Two tools live in this repository: the Python OSINT app at the root, and the
-reverse-image tool in `reverse-image/`. Install and run them in the order below.
-Each step says what you should see before you move on.
+reverse-image tool in `reverse-image/`. Everything they need is in the one box
+below, in order. Copy the box whole into a terminal and run it.
 
-**1. Get the code**
-
-The repository is private, so `git clone` will keep asking for a token. Open the
-repository page, press **Code**, then **Download ZIP**, and unpack it.
-
-You should have a folder that holds `app.py` and a `reverse-image` folder. Every
-step below is run from inside that folder unless the step says otherwise.
-
-**2. Install the Python app's requirements**
-
-```
+```bash
+git clone https://github.com/zeroxslam/zeroxslam-OSINT.git
 cd zeroxslam-OSINT
+
+# Python app: the window toolkit, then its packages
 sudo apt install -y python3-tk
 pip install --break-system-packages -r requirements.txt
-```
 
-`--break-system-packages` is needed because Kali marks its system Python as
-externally managed and refuses a plain `pip install`. These steps install into
-the system Python on purpose, with no virtual environment, so the app starts with
-a plain `python3 app.py`.
+# The desktop app. Run this line in its own terminal, it holds the terminal open:
+# python3 app.py
 
-You should see pip finish with no `error:` line in the output.
-
-**3. Run the Python app**
-
-```
-python3 app.py
-```
-
-A desktop window opens with the lookup tabs. Keep the terminal open: closing it,
-or pressing Ctrl+C in it, closes the app.
-
-**4. Install Node.js and Chromium (for the reverse-image tool)**
-
-The Python app does not need these. The reverse-image tool does.
-
-```
+# reverse-image: Node.js and Chromium
 sudo apt update
 sudo apt install -y nodejs npm chromium
 node -v
-```
 
-`node -v` must print `v20` or newer. If it prints a lower version, stop here and
-install Node 20 before going further.
-
-Chromium installs alongside Firefox. It does not replace it, does not change it,
-and does not touch its profile, settings or data: the reverse-image tool drives it
-in the background, and Firefox stays your browser. To make sure Firefox is still
-the default:
-
-```
+# keep Firefox as the default browser
 xdg-settings set default-web-browser firefox.desktop
 xdg-settings get default-web-browser
-```
 
-The second command should print `firefox.desktop`.
-
-**5. Install the reverse-image tool's dependencies**
-
-```
+# reverse-image: its packages, then start it
 cd reverse-image
 npm install
-```
-
-You should see a line like `added 85 packages`. The exact number can differ.
-
-**6. Run the reverse-image tool**
-
-```
 npm start
 ```
 
-You should see:
+What each part does:
+
+- `git clone` fetches the repository. It is private, so if git asks for a
+  password, open the repository page, press **Code**, then **Download ZIP**, and
+  unpack it instead. Everything below works the same from the unpacked folder.
+- `python3-tk` and the `pip install` line are the Python app's requirements.
+  `--break-system-packages` is needed because Kali marks its system Python as
+  externally managed and refuses a plain `pip install`. These install into the
+  system Python on purpose, with no virtual environment. pip should finish with
+  no `error:` line in the output.
+- `nodejs`, `npm` and `chromium` are for the reverse-image tool only; the Python
+  app does not use them. `node -v` must print `v20` or newer.
+- Chromium installs alongside Firefox. It does not replace it, does not change
+  it, and does not touch its profile, settings or data: the reverse-image tool
+  drives it in the background. `xdg-settings get` should print
+  `firefox.desktop`.
+- `npm install` should end with a line like `added 85 packages`.
+- `npm start` should print:
 
 ```
 CheckLink reverse image search: http://127.0.0.1:8765
 ```
 
-Keep the terminal open. In Firefox open <http://127.0.0.1:8765>, drop an image on
-the page, and press the search button.
+Then open <http://127.0.0.1:8765> in Firefox, drop an image on the page, and
+press the search button. Leave that terminal open; closing it stops the tool.
 
-**7. If Google Lens or TinEye ask for verification**
+`python3 app.py` is commented out in the box because it holds the terminal open,
+the same way `npm start` does. Run it in its own terminal when you want the
+desktop app:
 
-Some networks make those two engines show a "verify you are human" page instead of
-results. Stop the tool and start it with a visible browser:
+```
+python3 app.py
+```
+
+A window opens with the lookup tabs. Closing the window, or Ctrl+C in that
+terminal, closes the app.
+
+If Google Lens or TinEye show a "verify you are human" page instead of results,
+stop the tool and start it with a visible browser:
 
 ```
 HEADLESS=0 npm start
