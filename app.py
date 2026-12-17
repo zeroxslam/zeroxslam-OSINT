@@ -3474,6 +3474,12 @@ class App(ctk.CTk):
         self._show_history_page()
 
     def _show_history_page(self):
+        # the query is put back verbatim when the page closes: nothing that
+        # happens while the search view is hidden can leave it doubled
+        try:
+            self._entry_snapshot = self.entry.get()
+        except Exception:
+            self._entry_snapshot = None
         for widget in (getattr(self, "scroll", None), getattr(self, "name_scroll", None),
                        getattr(self, "tool_panel", None), getattr(self, "opts", None),
                        getattr(self, "name_opts", None)):
@@ -3501,6 +3507,7 @@ class App(ctk.CTk):
                 ctk.CTkButton(page, text="Back", width=92, height=32, fg_color=CARD_HI,
                               hover_color="#202638", text_color=TEXT,
                               command=self._close_history_page).pack(anchor="w", padx=24)
+                self._restore_entry()
         page.pack(fill="both", expand=True)
         try:
             self._history_refresh()
@@ -3522,6 +3529,20 @@ class App(ctk.CTk):
             except Exception:
                 pass
         self._show_mode_content()
+        self._restore_entry()
+
+    def _restore_entry(self):
+        """Put the query back exactly once, never appended to what is there."""
+        text = getattr(self, "_entry_snapshot", None)
+        if text is None:
+            return
+        try:
+            if self.entry.get() != text:
+                self.entry.delete(0, "end")
+                if text:
+                    self.entry.insert(0, text)
+        except Exception:
+            pass
 
     def _show_mode_content(self):
         """Pack the view that belongs to the current mode, and nothing else."""
@@ -3560,8 +3581,11 @@ class App(ctk.CTk):
         self.hist_list.pack(fill="x", padx=22)
         btns = ctk.CTkFrame(page, fg_color=BG)
         btns.pack(fill="x", padx=22, pady=10)
+        # a CTk widget takes a CTkFont or a tuple, never a tkinter.font.Font:
+        # tk_mono() returns the Tk object and customtkinter rejects it, which is
+        # what left the page showing "Wrong font type" instead of the history
         self.hist_out = ctk.CTkTextbox(page, fg_color=CARD, text_color=TEXT, border_width=1,
-                                       border_color=BORDER, font=tk_mono(14), wrap="none")
+                                       border_color=BORDER, font=mono_font(14), wrap="none")
         self.hist_out.pack(fill="both", expand=True, padx=22, pady=(0, 18))
         self.hist_out.configure(state="disabled")
         self.hist_rows = []
