@@ -22,22 +22,21 @@ cd zeroxslam-OSINT
 sudo apt install -y python3-tk
 pip install --break-system-packages -r requirements.txt
 
-# تطبيق الديسكتوب: شغّل السطر ده في طرفية لوحده، لأنه بيمسك الطرفية ومبيرجعش
-# python3 app.py
-
-# reverse-image: Node.js and Chromium
+# reverse-image: Node.js و Chromium
 sudo apt update
 sudo apt install -y nodejs npm chromium
 node -v
 
-# فحص بس: لازم يطبع firefox.desktop. الأداة مش بتغيّر أي إعداد في النظام
+# فحص بس: بيقولك المتصفح الافتراضي عندك إيه. مفيش حاجة هنا بتغيّره
 xdg-settings get default-web-browser
 
-# تشغيل أداة الصور: أول مرة بس اعمل npm install، وبعدها npm start
+# مكتبات أداة الصور، مرة واحدة بس
 cd reverse-image
 npm install
-npm start
-# لما يطبع اللينك، افتحه في فايرفوكس: http://127.0.0.1:8765
+cd ..
+
+# تشغيل كل حاجة بأمر واحد: التطبيق المكتبي وأداة الصور مع بعض
+python3 app.py
 ```
 
 لما تحب تشغل التطبيق بعد كده، المربع ده وبس.
@@ -47,9 +46,9 @@ cd zeroxslam-OSINT
 python3 app.py
 ```
 
-طريقة التشغيل: `python3 app.py` لتطبيق الديسكتوب، و`npm start` جوه `reverse-image` لأداة الصور، وبعدها افتح http://127.0.0.1:8765.
+أمر واحد بيشغّل التطبيق المكتبي وأداة الصور مع بعض: `python3 app.py`. التطبيق بيفتح النافذة، وبيشغّل أداة الصور على http://127.0.0.1:8765 في الخلفية، ولما تقفل النافذة الاتنين بيقفلوا. وفي التطبيق زرار اسمه Image tool بيفتح صفحة الأداة في المتصفح الافتراضي.
 
-ولو الأمر اللي فوق مطبعش `firefox.desktop`، اختار فايرفوكس بنفسك من الإعدادات ← التطبيقات الافتراضية. مفيش حاجة في المربع بتغيّر ده عنك.
+ولو حبيت تشغل أداة الصور لوحدها من غير التطبيق: `cd reverse-image && npm start`.
 
 What each part does:
 
@@ -65,12 +64,16 @@ What each part does:
   app does not use them. `node -v` must print `v20` or newer.
 - `chromium` is installed for the reverse-image tool only. The tool drives it
   headless: no window, no taskbar entry. It closes itself after every search.
-  Nothing else on the system is changed, and Firefox is not touched.
-- `xdg-settings get default-web-browser` only reads the current default; it
-  should print `firefox.desktop`. If it does not, set it yourself in Settings,
-  Default Applications. Nothing in the box changes it for you.
-- Result links open in a new tab in Firefox, because the tool page is opened in
-  Firefox.
+  Nothing else on the system is changed, and no browser setting is touched.
+- `python3 app.py` starts the image tool with the app: it runs the bundled server
+  on 127.0.0.1:8765, waits for it to answer, and stops it when the window closes.
+  If node or the image tool's packages are missing it says so in Arabic and the
+  desktop app still opens normally. If a server is already running on that port
+  it reuses it instead of starting a second one.
+- `xdg-settings get default-web-browser` only reads the current default; nothing
+  in the box changes it.
+- Result links open in your default browser, whatever browser has the tool page
+  open.
 - `npm install` should end with a line like `added 85 packages`.
 - `npm start` should print:
 
