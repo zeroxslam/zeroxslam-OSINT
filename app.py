@@ -2925,7 +2925,10 @@ class App(ctk.CTk):
             "variations": bool(self.var_sw.get()),
             "proxy": self.proxy,
             "sound": self.sound_on,
-            "last_user": self.entry.get().strip().lstrip("@"),
+            # the box is empty when he closes it, so the last name searched is
+            # kept for the hint instead of being wiped
+            "last_user": (self.entry.get().strip().lstrip("@")
+                          or getattr(self, "_last_user", "")),
             "ui_scale": UI_SCALE,
         })
 
@@ -3060,9 +3063,12 @@ class App(ctk.CTk):
                                   height=42, fg_color="#0c0e14", border_color=BORDER,
                                   text_color=TEXT, font=ctk_font(16)), None, 42, 16)
         self.entry.pack(side="left", fill="x", expand=True)
-        last = str(self.cfg.get("last_user", "") or "")
-        if last:
-            self.entry.insert(0, last)
+        # The box starts empty. It used to be pre-filled with the last username,
+        # and that is what doubled the text: he typed the same name into a box
+        # that already held it, the scan then ran on "eyad700eyad700", and the
+        # doubled value was saved and pre-filled next time, so it grew every run.
+        # The last name is shown as a hint in the status line instead.
+        self._last_user = str(self.cfg.get("last_user", "") or "")
         self.entry.bind("<Return>", lambda e: self.start())
         self.search_btn = sized(ctk.CTkButton(row, text="Search", width=110, height=42, fg_color=ACCENT,
                                         hover_color="#1f6fe0", font=ctk_font(16, "bold"),
@@ -3142,7 +3148,10 @@ class App(ctk.CTk):
         self.bar = ctk.CTkProgressBar(prog, height=6, progress_color=ACCENT, fg_color=CARD_HI, bg_color=BG)
         self.bar.set(0)
         self.bar.pack(fill="x")
-        self.status_lbl = ctk.CTkLabel(prog, text="Ready  |  Ctrl+E export  |  Ctrl+H history  |  Esc stop",
+        ready = "Ready  |  Ctrl+E export  |  Ctrl+H history  |  Esc stop"
+        if getattr(self, "_last_user", ""):
+            ready = "Ready  |  last: %s  |  Ctrl+H history  |  Esc stop" % self._last_user[:24]
+        self.status_lbl = ctk.CTkLabel(prog, text=ready,
                                        text_color=MUTED, fg_color=BG, font=ctk_font(16))
         self.status_lbl.pack(anchor="w", pady=(6, 0))
 
