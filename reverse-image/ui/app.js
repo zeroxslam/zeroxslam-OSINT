@@ -187,8 +187,8 @@ $('#export').addEventListener('click', () => {
   a.click();
 });
 
-// Result links open in Firefox, always, whatever browser shows this page.
-async function openInFirefox(href) {
+// Result links open in the default browser, whatever browser shows this page.
+async function openInDefaultBrowser(href) {
   try {
     const r = await fetch('/api/open', {
       method: 'POST',
@@ -199,7 +199,7 @@ async function openInFirefox(href) {
     if (j && j.ok) return;
     throw new Error(j && j.error ? j.error : 'open failed');
   } catch (e) {
-    $('#notes').innerHTML = `<div class="note">مش قادر يفتح اللينك في فايرفوكس (${e.message}). اللينك اتفتح في المتصفح الحالي.</div>`;
+    $('#notes').innerHTML = `<div class="note">مش قادر يفتح اللينك في المتصفح الافتراضي (${e.message}). اللينك اتفتح في المتصفح الحالي.</div>`;
     $('#notes').classList.remove('hidden');
     window.open(href, '_blank', 'noopener');
   }
@@ -211,5 +211,5 @@ document.addEventListener('click', (e) => {
   const href = a.getAttribute('href');
   if (!href) return;
   e.preventDefault();
-  openInFirefox(href);
+  openInDefaultBrowser(href);
 });
