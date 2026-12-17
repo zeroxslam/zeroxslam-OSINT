@@ -3423,12 +3423,36 @@ class App(ctk.CTk):
         ctk.CTkLabel(self, text="Public data only  |  zeroxslam OSINT", text_color="#4a5163", fg_color=BG,
                      font=ctk_font(15)).pack(pady=(0, 8))
 
+    @staticmethod
+    def _site_root(url):
+        """https://www.facebook.com/{} -> https://www.facebook.com/"""
+        url = str(url or "")
+        parts = urllib.parse.urlsplit(url.split("{}")[0])
+        if not parts.scheme or not parts.netloc:
+            return ""
+        return "%s://%s/" % (parts.scheme, parts.netloc)
+
+    def _platform_url(self, name):
+        """The platform's own page for a data.json site name or a pinned key."""
+        info = self.sites.get(name)
+        if isinstance(info, dict):
+            return info.get("urlMain") or self._site_root(info.get("url"))
+        site_name = self.pinned_site.get(name)
+        if site_name:
+            info = self.sites.get(site_name) or {}
+            return info.get("urlMain") or self._site_root(info.get("url"))
+        for p in ALL_PINNED:
+            if p["key"] == name:
+                return self._site_root(p.get("fallback"))
+        return ""
+
     def _add_pinned(self, p):
-        w = self._make_row(self.scroll, p["key"], self.icons[p["key"]])
+        w = self._make_row(self.scroll, p["key"], self.icons[p["key"]],
+                           site_url=self._platform_url(p["key"]))
         self.pinned_rows[p["key"]] = w
         self._set_row(w, "waiting")
 
-    def _make_row(self, parent, name, icon):
+    def _make_row(self, parent, name, icon, site_url=""):
         frame = ctk.CTkFrame(parent, fg_color=CARD, corner_radius=10, border_width=1, border_color=BORDER)
         frame.pack(fill="x", pady=3)
         frame.grid_columnconfigure(1, weight=1)
@@ -3447,7 +3471,14 @@ class App(ctk.CTk):
         status.grid(row=0, column=2, padx=10)
         btns = tk.Frame(frame, bg=CARD, bd=0, highlightthickness=0)
         btns.grid(row=0, column=3, padx=(0, 12))
-        w = dict(frame=frame, link=link, status=status, btns=btns, url="")
+        w = dict(frame=frame, link=link, status=status, btns=btns, url="", site_url=site_url)
+        # the platform's own page, always there: a row with nothing found still
+        # has a place to go, and it is labelled as the site, not the profile
+        if site_url:
+            w["site"] = sized(ctk.CTkButton(btns, text="Open site", width=96, height=32,
+                                      fg_color=CARD_HI, hover_color="#202638",
+                                      command=lambda: self._open(w["site_url"])), 96, 32, 13)
+            w["site"].pack(side="left", padx=(0, 6))
         w["open"] = sized(ctk.CTkButton(btns, text="Open", width=66, height=32, fg_color=CARD_HI,
                                   hover_color="#202638", command=lambda: self._open(w["url"])), 66, 32, 13)
         w["copy"] = sized(ctk.CTkButton(btns, text="Copy", width=66, height=32, fg_color=CARD_HI,
@@ -3465,9 +3496,11 @@ class App(ctk.CTk):
             w["link"].configure(text=url if len(url) < 80 else url[:77] + "...")
         has_link = is_web_link(w["url"]) and status in ("found", "error", "manual")
         if has_link:
-            w["btns"].grid()
+            w["open"].pack(side="left", padx=(0, 6))
+            w["copy"].pack(side="left")
         else:
-            w["btns"].grid_remove()
+            w["open"].pack_forget()
+            w["copy"].pack_forget()
         if status in ("waiting", "checking", "not found", "invalid") and url is None:
             w["link"].configure(text="")
             w["url"] = ""
@@ -3639,13 +3672,15 @@ class App(ctk.CTk):
                     self._set_row(self.pinned_rows[pin], status, url if status in ("found", "error") else None)
                 elif status == "found":
                     self.results[name] = {"status": status, "url": url}
-                    w = self._make_row(self.other_box, name, self.other_icon)
+                    w = self._make_row(self.other_box, name, self.other_icon,
+                                       site_url=self._platform_url(name))
                     self._set_row(w, "found", url)
                     self.other_rows.append(w)
                     self.other_hdr.configure(text=f"OTHER PLATFORMS  |  {len(self.other_rows)} found")
             elif status == "found":                     # a username variation was found
                 self.results[f"{pkey} [{uname}]"] = {"status": status, "url": url}
-                w = self._make_row(self.var_box, f"{uname}   on   {pkey}", self.icons[pkey])
+                w = self._make_row(self.var_box, f"{uname}   on   {pkey}", self.icons[pkey],
+                                   site_url=self._platform_url(pkey))
                 self._set_row(w, "found", url)
                 self.var_rows.append(w)
                 self.var_hdr.configure(text=f"VARIATIONS  |  {len(self.var_rows)} found")
