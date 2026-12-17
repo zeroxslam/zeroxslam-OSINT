@@ -79,9 +79,13 @@ is copied into this repository.
 The interface is built on Tk, which ships with Python (Python under the PSF
 licence, Tk under its own BSD-style licence).
 
-python-bidi's project page states LGPL-3.0, while its repository also carries
-the GPLv3 text in a `COPYING` file; read its own licence files if the exact
-terms matter. Pillow's licence is the PIL/MIT-CMU one, reproduced below.
+Two places where the published metadata and the project's own licence file do
+not agree, so you know what you are looking at: python-bidi's project page
+states LGPL-3.0, while its repository also carries the GPLv3 text in a
+`COPYING` file; customtkinter's repository `LICENSE` is MIT, while the licence
+field on its PyPI page reads CC0-1.0. In both cases we have taken the licence
+stated in the project's own licence file. Pillow's licence is the PIL/MIT-CMU
+one, reproduced below.
 
 ## Licence texts
 
