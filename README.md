@@ -22,7 +22,7 @@ cd zeroxslam-OSINT
 sudo apt install -y python3-tk
 pip install --break-system-packages -r requirements.txt
 
-# The desktop app. Run this line in its own terminal, it holds the terminal open:
+# تطبيق الديسكتوب: شغّل السطر ده في طرفية لوحده، لأنه بيمسك الطرفية ومبيرجعش
 # python3 app.py
 
 # reverse-image: Node.js and Chromium
@@ -30,11 +30,19 @@ sudo apt update
 sudo apt install -y nodejs npm chromium
 node -v
 
-# reverse-image: its packages, then start it
+# فحص بس: لازم يطبع firefox.desktop. الأداة مش بتغيّر أي إعداد في النظام
+xdg-settings get default-web-browser
+
+# تشغيل أداة الصور: أول مرة بس اعمل npm install، وبعدها npm start
 cd reverse-image
 npm install
 npm start
+# لما يطبع اللينك، افتحه في فايرفوكس: http://127.0.0.1:8765
 ```
+
+طريقة التشغيل: `python3 app.py` لتطبيق الديسكتوب، و`npm start` جوه `reverse-image` لأداة الصور، وبعدها افتح http://127.0.0.1:8765.
+
+ولو الأمر اللي فوق مطبعش `firefox.desktop`، اختار فايرفوكس بنفسك من الإعدادات ← التطبيقات الافتراضية. مفيش حاجة في المربع بتغيّر ده عنك.
 
 What each part does:
 
@@ -48,9 +56,14 @@ What each part does:
   no `error:` line in the output.
 - `nodejs`, `npm` and `chromium` are for the reverse-image tool only; the Python
   app does not use them. `node -v` must print `v20` or newer.
-- `chromium` is installed for the reverse-image tool only. The tool runs it in
-  the background with no window, and it closes itself after each search. Nothing
-  else on the system is changed, and Firefox is not touched.
+- `chromium` is installed for the reverse-image tool only. The tool drives it
+  headless: no window, no taskbar entry. It closes itself after every search.
+  Nothing else on the system is changed, and Firefox is not touched.
+- `xdg-settings get default-web-browser` only reads the current default; it
+  should print `firefox.desktop`. If it does not, set it yourself in Settings,
+  Default Applications. Nothing in the box changes it for you.
+- Result links open in a new tab in Firefox, because the tool page is opened in
+  Firefox.
 - `npm install` should end with a line like `added 85 packages`.
 - `npm start` should print:
 
