@@ -1,0 +1,16 @@
+{
+  "name": "checklink-reverse-image",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "CheckLink reverse image search - local, free engines, no accounts",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "puppeteer-core": "23.11.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
