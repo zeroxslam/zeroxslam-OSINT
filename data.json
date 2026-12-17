@@ -1,5 +1,4 @@
 {
- "$schema": "data.schema.json",
  "2Dimensions": {
   "errorType": "status_code",
   "url": "https://2Dimensions.com/a/{}",
@@ -5847,17 +5846,6 @@
   ],
   "calibration": "answers_not_found",
   "calibration_note": "page not found"
- },
- "Admire Me": {
-  "url": "https://admireme.vip/{}",
-  "urlMain": "https://admireme.vip/",
-  "username_claimed": "DemiDevil",
-  "errorType": "message",
-  "errorMsg": [
-   "Page Not Found"
-  ],
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
  },
  "Ccdi": {
   "url": "http://www.ccdi.ru/users/{}",
@@ -13919,16 +13907,6 @@
    "find any matching element, it might be deleted"
   ]
  },
- "Bentbox": {
-  "url": "https://bentbox.co/{}",
-  "urlMain": "",
-  "username_claimed": "uehkon",
-  "errorType": "message",
-  "unverified": true,
-  "errorMsg": [
-   "User not found"
-  ]
- },
  "Castingcallclub": {
   "url": "https://www.castingcall.club/{}",
   "urlMain": "",
@@ -14156,13 +14134,6 @@
    "minecraft.api_failure"
   ]
  },
- "Meendo": {
-  "url": "https://www.meendo.net/profile/{}",
-  "urlMain": "https://www.meendo.net",
-  "username_claimed": "adam",
-  "errorType": "status_code",
-  "unverified": true
- },
  "Mistrzowie": {
   "url": "https://mistrzowie.org/user/{}",
   "urlMain": "",
@@ -14350,16 +14321,6 @@
   "unverified": true,
   "errorMsg": [
    "<title>404 | SUZURI</title>"
-  ]
- },
- "Szmer.info": {
-  "url": "https://szmer.info/u/{}",
-  "urlMain": "",
-  "username_claimed": "Xavier",
-  "errorType": "message",
-  "unverified": true,
-  "errorMsg": [
-   "Code: Couldn't find that username or email."
   ]
  },
  "Taskrabbit": {
@@ -16392,16 +16353,6 @@
   "errorType": "status_code",
   "unverified": true
  },
- "Aryion": {
-  "url": "https://aryion.com/g4/user/{}",
-  "urlMain": "https://aryion.com",
-  "username_claimed": "ShaboJohnson",
-  "errorType": "message",
-  "unverified": true,
-  "errorMsg": [
-   "g4 :: Error 404 NOT FOUND"
-  ]
- },
  "PokeFarm": {
   "url": "https://pokefarm.com/user/{}",
   "urlMain": "https://pokefarm.com",
@@ -16612,13 +16563,6 @@
    "errorCode\":"
   ],
   "urlProbe": "https://gw-napi.zepeto.io/profiles/{}"
- },
- "gab.com": {
-  "url": "https://gab.com/{}",
-  "urlMain": "https://gab.com",
-  "username_claimed": "GiveSendGo",
-  "errorType": "status_code",
-  "unverified": true
  },
  "zotero.org": {
   "url": "https://www.zotero.org/{}",
@@ -17311,13 +17255,6 @@
   "errorType": "status_code",
   "unverified": true
  },
- "truenudists.com": {
-  "url": "https://www.truenudists.com/user/{}",
-  "urlMain": "https://truenudists.com",
-  "username_claimed": "AmberS22",
-  "errorType": "status_code",
-  "unverified": true
- },
  "tsunagu.cloud": {
   "url": "https://tsunagu.cloud/users/{}",
   "urlMain": "https://tsunagu.cloud",
@@ -17392,13 +17329,6 @@
   "url": "https://zh.howtopronounce.com/u/{}",
   "urlMain": "https://zh.howtopronounce.com",
   "username_claimed": "AlaknandaMand",
-  "errorType": "status_code",
-  "unverified": true
- },
- "avn.com": {
-  "url": "https://avn.com/profiles/{}",
-  "urlMain": "https://avn.com",
-  "username_claimed": "addyson-james-315725",
   "errorType": "status_code",
   "unverified": true
  },
@@ -17640,13 +17570,6 @@
   "errorType": "status_code",
   "unverified": true
  },
- "coffeemanga.net": {
-  "url": "https://coffeemanga.net/u/{}",
-  "urlMain": "https://coffeemanga.net",
-  "username_claimed": "elenita8",
-  "errorType": "status_code",
-  "unverified": true
- },
  "freetp.org": {
   "url": "https://freetp.org/user/{}",
   "urlMain": "https://freetp.org",
@@ -17672,13 +17595,6 @@
   "url": "https://scenepacks.com/creator/{}",
   "urlMain": "https://scenepacks.com",
   "username_claimed": "chaszq",
-  "errorType": "status_code",
-  "unverified": true
- },
- "synthira.ru": {
-  "url": "https://synthira.ru/user/{}",
-  "urlMain": "https://synthira.ru",
-  "username_claimed": "Tyulenik",
   "errorType": "status_code",
   "unverified": true
  },
@@ -17871,13 +17787,6 @@
   "errorType": "status_code",
   "unverified": true
  },
- "seoclerk.com": {
-  "url": "https://www.seoclerk.com/user/{}",
-  "urlMain": "https://www.seoclerk.com",
-  "username_claimed": "Seoplux",
-  "errorType": "status_code",
-  "unverified": true
- },
  "phish.net": {
   "url": "https://phish.net/user/{}",
   "urlMain": "https://phish.net",
@@ -17889,13 +17798,6 @@
   "url": "https://www.szene1.at/user/{}",
   "urlMain": "https://www.szene1.at",
   "username_claimed": "Burton_Boy",
-  "errorType": "status_code",
-  "unverified": true
- },
- "theduckwebcomics.com": {
-  "url": "https://www.theduckwebcomics.com/user/{}",
-  "urlMain": "https://www.theduckwebcomics.com",
-  "username_claimed": "HandsomePeteBallman",
   "errorType": "status_code",
   "unverified": true
  },
@@ -17935,16 +17837,6 @@
   "unverified": true,
   "errorMsg": [
    "The page you were looking for was not found."
-  ]
- },
- "foro.laboutique.vip": {
-  "url": "https://foro.laboutique.vip/user/{}",
-  "urlMain": "https://foro.laboutique.vip",
-  "username_claimed": "Admin11",
-  "errorType": "message",
-  "unverified": true,
-  "errorMsg": [
-   "Not Found"
   ]
  },
  "discussion.tiwariacademy.com": {

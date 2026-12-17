@@ -33,10 +33,10 @@ further down.
 
 A desktop app for finding where a person or a handle appears online.
 
-- **Username lookup** - type a username and it is checked against 2,286 sites,
+- **Username lookup** - type a username and it is checked against 2,273 sites,
   with the social platforms checked first.
 - **Name search** - type a display name. It searches the web for that name,
-  runs the same name as candidate usernames against the 2,286 sites, and reads
+  runs the same name as candidate usernames against the 2,273 sites, and reads
   each platform's own profile page. Instagram and Facebook are read live
   through public routes, with a dated archive copy as the fallback.
 
@@ -115,7 +115,7 @@ If `python` is not on PATH on Windows, use `py app.py`.
   falls through to the archive and is never reported as "not found".
 - archive.org rate-limits: more than a few runs in a couple of minutes will
   make the archive rows fail with a connection error.
-- A name search with the full 2,286-site pass takes minutes, because every
+- A name search with the full 2,273-site pass takes minutes, because every
   candidate username is checked against every site.
 
 ## Credits
@@ -125,6 +125,20 @@ If `python` is not on PATH on Windows, use `py app.py`.
 - Site list adapted from the Sherlock Project (MIT):
   <https://github.com/sherlock-project/sherlock>
 - Modifications and additions: zeroxslam
+
+## Blocked domains
+
+`blocked_domains.txt` is the single list of domains that must never appear in
+`data.json`: adult, dating, gambling and piracy, plus every domain this tool has
+ever removed. It is matched on the registrable domain, so a rule for
+`seoclerk.com` also catches `www.seoclerk.com`, and `laboutique.vip` catches
+`foro.laboutique.vip`. Imports and merges must be checked against it, because a
+domain that was removed once has a habit of coming back with the next import.
+
+```
+python check_blocklist.py          # report any match, exit code 1 if there is one
+python check_blocklist.py --fix    # remove the matches and rewrite data.json
+```
 
 ## First run: calibrate the site list
 
