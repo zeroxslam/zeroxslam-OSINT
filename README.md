@@ -124,6 +124,20 @@ Full install notes for the reverse-image tool in Arabic: [`reverse-image/README.
 Windows: only the Python app is covered there; its commands are in **How to run
 it (Windows)** below.
 
+## Screenshots
+
+![The desktop app](docs/docs_app_window.png)
+
+*The desktop app: the lookup tabs, the search box, and the Image tool button that opens the image search.*
+
+![Reverse image search results](docs/docs_tool_results.png)
+
+*The image tool after a real search: 24 results, 20 from Yandex and 4 from Baidu, each row with its link and, where it could be read, the account behind it.*
+
+![Demo video still](docs/docs_demo_preview.png)
+
+*A still from the demo video: a real photo searched for real, with the results table filling in.*
+
 ## What it is
 
 A desktop app for finding where a person or a handle appears online.
