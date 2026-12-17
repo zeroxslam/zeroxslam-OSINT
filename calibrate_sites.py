@@ -87,8 +87,14 @@ def main():
         sig, why = signature_for(info)
         return name, sig, why
 
+    # hand the jobs over in batches: a few hundred futures at once starves the
+    # submitting thread and the run sits at 0 while nothing has been asked yet
     with ThreadPoolExecutor(max_workers=max(1, threads)) as pool:
-        futures = [pool.submit(work, p) for p in todo]
+        futures = []
+        for i in range(0, len(todo), max(len(todo) // 8, 50)):
+            futures += [pool.submit(work, p) for p in todo[i:i + max(len(todo) // 8, 50)]]
+            if len(futures) % 200 < max(len(todo) // 8, 50):
+                print("  submitted %d/%d" % (min(len(futures), len(todo)), len(todo)), flush=True)
         for fut in as_completed(futures):
             try:
                 name, sig, why = fut.result()
