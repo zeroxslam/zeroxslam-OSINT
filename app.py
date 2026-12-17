@@ -373,6 +373,37 @@ def pil_to_uri(img):
     return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode("ascii")
 
 
+def is_web_link(url):
+    """True only for a real http(s) address with a host in it."""
+    url = (url or "").strip()
+    if not url or " " in url:
+        return False
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return False
+    return parts.scheme in ("http", "https") and bool(parts.netloc)
+
+
+def open_link(url):
+    """Open a real link in the default browser. Returns True when it was opened."""
+    if not is_web_link(url):
+        return False
+    try:
+        return bool(webbrowser.open(url.strip()))
+    except Exception:
+        return False
+
+
+def first_link(text):
+    """The first http(s) link in a block of text, or ''."""
+    for found in re.findall(r"https?://[^\s<>\"'()\[\]]+", text or ""):
+        candidate = found.rstrip(".,;:")
+        if is_web_link(candidate):
+            return candidate
+    return ""
+
+
 def flash_taskbar(window):
     """Flashes the taskbar button until the window is brought to the front (Windows only)."""
     if sys.platform != "win32":
@@ -3203,7 +3234,8 @@ class App(ctk.CTk):
         self._build_name_rows()
 
         # the four extra lookups share one panel; _set_mode shows it
-        self.tool_panel = tool_tabs.build(wrap, ctk, BG, CARD, BORDER, TEXT, mono_font(13))
+        self.tool_panel = tool_tabs.build(wrap, ctk, BG, CARD, BORDER, TEXT, mono_font(13),
+                                          on_open=self._open_from_text)
 
         ctk.CTkLabel(self, text="Public data only  |  zeroxslam OSINT", text_color="#4a5163", fg_color=BG,
                      font=ctk_font(15)).pack(pady=(0, 8))
@@ -3234,12 +3266,12 @@ class App(ctk.CTk):
         btns.grid(row=0, column=3, padx=(0, 12))
         w = dict(frame=frame, link=link, status=status, btns=btns, url="")
         w["open"] = sized(ctk.CTkButton(btns, text="Open", width=66, height=32, fg_color=CARD_HI,
-                                  hover_color="#202638", command=lambda: webbrowser.open(w["url"])), 66, 32, 13)
+                                  hover_color="#202638", command=lambda: self._open(w["url"])), 66, 32, 13)
         w["copy"] = sized(ctk.CTkButton(btns, text="Copy", width=66, height=32, fg_color=CARD_HI,
                                   hover_color="#202638", command=lambda: self._copy(w["url"])), 66, 32, 13)
         w["open"].pack(side="left", padx=(0, 6))
         w["copy"].pack(side="left")
-        link.bind("<Button-1>", lambda e: w["url"] and webbrowser.open(w["url"]))
+        link.bind("<Button-1>", lambda e: self._open(w["url"]))
         return w
 
     def _set_row(self, w, status, url=None):
@@ -3248,7 +3280,7 @@ class App(ctk.CTk):
         if url is not None:
             w["url"] = url
             w["link"].configure(text=url if len(url) < 80 else url[:77] + "...")
-        has_link = bool(w["url"]) and status in ("found", "error", "manual")
+        has_link = is_web_link(w["url"]) and status in ("found", "error", "manual")
         if has_link:
             w["btns"].grid()
         else:
@@ -3256,6 +3288,24 @@ class App(ctk.CTk):
         if status in ("waiting", "checking", "not found", "invalid") and url is None:
             w["link"].configure(text="")
             w["url"] = ""
+
+    def _open(self, url):
+        """Open one result in the default browser, and say so."""
+        if not is_web_link(url):
+            self.status_lbl.configure(text="No link on this row to open")
+            return
+        if open_link(url):
+            self.status_lbl.configure(text="Opened in your browser:  %s" % url[:70])
+        else:
+            self.status_lbl.configure(text="The browser did not open  |  the link is %s" % url[:60])
+
+    def _open_from_text(self, text):
+        """Open the first link in a block of result text (the four lookup tabs)."""
+        url = first_link(text)
+        if not url:
+            self.status_lbl.configure(text="No link in this result to open")
+            return
+        self._open(url)
 
     def _copy(self, url):
         self.clipboard_clear()
@@ -3599,7 +3649,8 @@ class App(ctk.CTk):
         self.hist_out.configure(state="disabled")
         self.hist_rows = []
 
-        for text, cmd in (("View", self._history_view), ("Re-run", self._history_rerun),
+        for text, cmd in (("View", self._history_view), ("Open", self._history_open),
+                          ("Re-run", self._history_rerun),
                           ("Compare", self._history_compare), ("Delete", self._history_delete),
                           ("Clear all", self._history_clear)):
             self._small_btn(btns, text, cmd, width=92).pack(side="left", padx=(0, 8))
@@ -3638,6 +3689,10 @@ class App(ctk.CTk):
         chosen = self._history_selected()
         self._history_say(tools.describe_entry(chosen[0]) if len(chosen) == 1
                           else "Tick exactly one search to view it.")
+
+    def _history_open(self):
+        """Open the first link of the search that is being viewed."""
+        self._open_from_text(self.hist_out.get("1.0", "end"))
 
     def _history_rerun(self):
         chosen = self._history_selected()

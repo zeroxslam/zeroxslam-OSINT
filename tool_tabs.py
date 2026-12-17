@@ -59,12 +59,24 @@ def describe(mode, value, emit):
         emit("unknown tool: %s" % mode)
 
 
-def build(parent, ctk, bg, card, border, text, mono):
+def build(parent, ctk, bg, card, border, text, mono, on_open=None):
     """Create the panel. Returns the frame; the textbox is frame.out."""
     frame = ctk.CTkFrame(parent, fg_color=bg)
     out = ctk.CTkTextbox(frame, font=mono, fg_color=card, border_color=border,
                          border_width=1, text_color=text, wrap="word")
     out.pack(fill="both", expand=True, pady=(10, 8))
+
+    # The four lookups answer in plain text, not in rows, so the link they
+    # found is opened from one button under the box instead of one per line.
+    if on_open is not None:
+        bar = ctk.CTkFrame(frame, fg_color=bg)
+        bar.pack(fill="x", pady=(0, 4))
+        button = ctk.CTkButton(bar, text="Open result in browser", width=190, height=32,
+                               fg_color=card, border_width=1, border_color=border,
+                               hover_color="#202638", text_color=text,
+                               command=lambda: on_open(out.get("1.0", "end")))
+        button.pack(side="right")
+        frame.open_btn = button
 
     def _no_typing(event):
         # The results box is for reading and copying. Ctrl+C and Ctrl+A still
