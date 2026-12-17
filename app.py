@@ -51,7 +51,8 @@ from engine import check_site
 APP_NAME = "zeroxslam OSINT"
 VERSION = "1.0.0"
 MODE_LABELS = {"username": "Username lookup", "name": "Name search",
-               "ip": "IP", "domain": "Domain", "email": "Email", "phone": "Phone"}
+               "ip": "IP", "domain": "Domain", "email": "Email", "phone": "Phone",
+               "owner": "Owner", "image": "Image"}
 FONT = "Segoe UI"
 
 # How many sites data.json holds. It is filled in when the file is loaded, and
@@ -108,7 +109,7 @@ def rtl(text):
     return "\n".join(rtl_line(line) for line in text.split("\n"))
 
 
-def insert_rtl(box, text, base=13):
+def insert_rtl(box, text, base=13, append=False):
     """Write text into a results box so Arabic is readable.
 
     Two things have to be true for an Arabic line to come out right in Tk: the
@@ -116,16 +117,25 @@ def insert_rtl(box, text, base=13):
     with carries Arabic glyphs. The box's monospace font does not, so an Arabic
     line is written with a tag that switches to the UI font. Latin lines are
     written exactly as before, character for character.
+
+    append=True adds the text under what is already there instead of replacing
+    it, so a report that arrives in sections can be shown as it builds up.
     """
     inner = getattr(box, "_textbox", box)
     try:
         inner.tag_configure("arabic", font=("Segoe UI", int(ui_px(base))))
     except Exception:
         pass
-    try:
-        inner.delete("1.0", "end")
-    except Exception:
-        pass
+    if append:
+        try:
+            inner.insert("end", "\n")
+        except Exception:
+            pass
+    else:
+        try:
+            inner.delete("1.0", "end")
+        except Exception:
+            pass
     for index, line in enumerate((text or "").split("\n")):
         if index:
             inner.insert("end", "\n")
@@ -139,6 +149,11 @@ def insert_rtl(box, text, base=13):
             inner.insert("end", rtl_line(stripped), "arabic")
         else:
             inner.insert("end", line)
+    if append:
+        try:
+            inner.see("end")
+        except Exception:
+            pass
 
 
 # ---------------------------------------------------------------------
@@ -3154,6 +3169,11 @@ class App(ctk.CTk):
         # header
         head = ctk.CTkFrame(wrap, fg_color=BG)
         head.pack(fill="x")
+        # The mode switch gets a row of its own under the title and the buttons.
+        # It used to sit inside the left column, and with eight tabs it grew
+        # wide enough to push the zoom and Settings buttons off the window.
+        modes_row = ctk.CTkFrame(head, fg_color=BG)
+        modes_row.pack(side="bottom", fill="x", pady=(2, 6))
         left = ctk.CTkFrame(head, fg_color=BG)
         left.pack(side="left")
         ctk.CTkLabel(left, text=APP_NAME, font=ctk_font(28, "bold"),
@@ -3164,22 +3184,21 @@ class App(ctk.CTk):
         self.subtitle.pack(anchor="w")
         try:                                    # newer customtkinter has this widget
             self.mode_switch = sized(ctk.CTkSegmentedButton(
-                left, values=["Username lookup", "Name search",
-                              "IP", "Domain", "Email", "Phone"], height=28,
+                modes_row, values=list(MODE_LABELS.values()), height=28,
                 font=ctk_font(16), selected_color=ACCENT, selected_hover_color="#1f6fe0",
                 unselected_color=CARD_HI, unselected_hover_color="#202638", text_color=TEXT,
                 command=self._set_mode), None, 28, 16)
             self.mode_switch.set("Username lookup")
-            self.mode_switch.pack(anchor="w", pady=(2, 6))
+            self.mode_switch.pack(anchor="w")
         except Exception:                       # older customtkinter: two plain buttons
             self.mode_switch = None
-            mode_row = ctk.CTkFrame(left, fg_color=BG)
+            mode_row = ctk.CTkFrame(modes_row, fg_color=BG)
             mode_row.pack(anchor="w", pady=(6, 12))
             self._small_btn(mode_row, "Username lookup",
                             lambda: self._set_mode("Username lookup")).pack(side="left")
             self._small_btn(mode_row, "Name search",
                             lambda: self._set_mode("Name search")).pack(side="left", padx=(6, 0))
-            for _lbl in ("IP", "Domain", "Email", "Phone"):
+            for _lbl in ("IP", "Domain", "Email", "Phone", "Owner", "Image"):
                 self._small_btn(mode_row, _lbl,
                                 lambda v=_lbl: self._set_mode(v)).pack(side="left", padx=(6, 0))
         right = ctk.CTkFrame(head, fg_color=BG)
@@ -3419,9 +3438,11 @@ class App(ctk.CTk):
         self.name_site_box.pack(fill="x")
         self._build_name_rows()
 
-        # the four extra lookups share one panel; _set_mode shows it
+        # the extra lookups share one panel; _set_mode shows it
         self.tool_panel = tool_tabs.build(wrap, ctk, BG, CARD, BORDER, TEXT, mono_font(13),
-                                          on_open=self._open_from_text)
+                                          on_open=self._open_from_text,
+                                          on_pick_image=self._pick_image,
+                                          on_copy=self._copy)
 
         ctk.CTkLabel(self, text="Public data only  |  zeroxslam OSINT", text_color="#4a5163", fg_color=BG,
                      font=ctk_font(15)).pack(pady=(0, 8))
@@ -3526,10 +3547,12 @@ class App(ctk.CTk):
             return
         self._open(url)
 
-    def _copy(self, url):
+    def _copy(self, url, quiet=False):
         self.clipboard_clear()
-        self.clipboard_append(url)
-        self.status_lbl.configure(text="Link copied")
+        self.clipboard_append(url or "")
+        self.status_lbl.configure(
+            text=("Image path copied  |  paste it into the site's file dialog"
+                  if quiet else "Link copied"))
 
     # ---- scan control
     def start(self):
@@ -4081,18 +4104,60 @@ class App(ctk.CTk):
     # the Search / Stop buttons, the progress bar and the status line.
     # =====================================================================
 
+    def _ui(self, fn, *args):
+        """Hop back to the UI thread from a worker, and never raise there.
+
+        Tk refuses after() calls when the window is closing or the main loop
+        has stopped, and an exception there would kill the worker thread in
+        the middle of a report.
+        """
+        try:
+            self.after(0, lambda: fn(*args))
+        except Exception:
+            pass
+
     def start_tool(self):
-        """One of the four extra lookups: read the box, run it, show the result."""
+        """One of the extra lookups: read the box, run it, show the result."""
         value = self.entry.get().strip()
         if not value:
+            if self.mode == "image":
+                # an empty box on the image tab means "pick a file"
+                self._pick_image()
             return
         self.tool_panel.out.delete("1.0", "end")
+        tool_tabs.clear_result(self.tool_panel)
         self.search_btn.configure(state="disabled")
         self.status_lbl.configure(text="Checking...")
-        tool_tabs.run_in_thread(
+        tool_tabs.run(
             self.mode, value,
-            on_text=lambda text: self.after(0, lambda: self._tool_show(text)),
-            on_done=lambda: self.after(0, self._tool_done))
+            on_chunk=lambda text: self._ui(self._tool_append, text),
+            on_result=lambda result: self._ui(self._tool_result, result),
+            on_done=lambda: self._ui(self._tool_done))
+
+    def _tool_append(self, text):
+        """Add one section of a report to the panel as it arrives."""
+        try:
+            insert_rtl(self.tool_panel.out, text, append=True)
+        except Exception:
+            pass
+
+    def _tool_result(self, result):
+        """The image tab hands its finished analysis to the panel's buttons."""
+        tool_tabs.set_result(self.tool_panel, result)
+        if result and result.get("ok"):
+            self._copy(result.get("path", ""), quiet=True)
+
+    def _pick_image(self):
+        """Pick a picture with the system dialog, then read it."""
+        path = filedialog.askopenfilename(
+            title="Choose an image",
+            filetypes=[("Images", "*.jpg *.jpeg *.png *.webp *.tif *.tiff *.heic *.avif"),
+                       ("All files", "*")])
+        if not path:
+            return
+        self.entry.delete(0, "end")
+        self.entry.insert(0, path)
+        self.start_tool()
 
     def _tool_show(self, text):
         try:
@@ -4637,14 +4702,19 @@ class App(ctk.CTk):
             self.tool_opts.pack(fill="x", padx=16, pady=(0, 14))
             self.scroll.pack_forget()
             self.name_scroll.pack_forget()
-            self.subtitle.configure(text=tool_tabs.MODE_STATUS[mode])
+            self.subtitle.configure(text=rtl(tool_tabs.MODE_STATUS[mode]))
             self.entry.configure(placeholder_text=tool_tabs.MODE_HINT[mode])
             self.tool_panel.out.delete("1.0", "end")
+            tool_tabs.clear_result(self.tool_panel)
+            tool_tabs.show_mode(self.tool_panel, mode)
             self.tool_panel.pack(fill="both", expand=True)
             self.status_lbl.configure(
                 text=("Scan stopped when you switched tabs  |  " if stopped_note else "")
-                     + "Ready  |  Enter to check")
+                     + ("Ready  |  Enter to check  |  or press Choose image"
+                        if mode == "image" else "Ready  |  Enter to check"))
             return
+        tool_tabs.show_mode(self.tool_panel, "")
+        tool_tabs.clear_result(self.tool_panel)
         self.tool_panel.pack_forget()
         self.tool_opts.pack_forget()
         if mode == "name":

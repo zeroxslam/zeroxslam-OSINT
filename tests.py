@@ -12,9 +12,11 @@ Two kinds of test:
 Exit code is 0 only when every test passes.
 """
 
+import os
 import time
 
 import domain_intel
+import domain_owner
 import identity_intel
 import osint_suite
 import tool_tabs
@@ -72,8 +74,8 @@ def test_offline():
     record("offline", "suite: every tab has a worker that can be called",
            all(callable(t[2]) for t in osint_suite.TABS))
 
-    record("offline", "app tabs: the four extra tools are all wired",
-           tool_tabs.MODES == ("ip", "domain", "email", "phone"),
+    record("offline", "app tabs: the extra tools are all wired",
+           tool_tabs.MODES == ("ip", "domain", "email", "phone", "owner", "image"),
            str(tool_tabs.MODES))
     record("offline", "app tabs: every tool has a hint and a status line",
            all(m in tool_tabs.MODE_HINT and m in tool_tabs.MODE_STATUS
@@ -91,6 +93,88 @@ def test_offline():
            ip_lookup.lookup("192.168.1.1")["status"] == "invalid")
     record("offline", "ip: rejects a loopback address",
            ip_lookup.lookup("127.0.0.1")["status"] == "invalid")
+
+    # ---- the owner tab: input handling and the "unknown" wording
+    record("offline", "owner: a link becomes a bare domain",
+           domain_owner.clean_domain("https://www.Example.com/a?b=1") == "example.com",
+           domain_owner.clean_domain("https://www.Example.com/a?b=1"))
+    record("offline", "owner: something that is not a domain is refused",
+           domain_owner.clean_domain("not a domain") == "")
+    record("offline", "owner: the tld is read from the last label",
+           domain_owner.tld("vodafone.com.eg") == "eg", domain_owner.tld("vodafone.com.eg"))
+    record("offline", "owner: an empty box still answers",
+           "example.com" in "".join(domain_owner.report_chunks("")))
+    record("offline", "owner: a missing fact is printed as غير معروف, not guessed",
+           "غير معروف" in "\n".join(domain_owner._unknown("registrant", "redacted")))
+    record("offline", "owner: an unknown fact carries the reason under it",
+           "why: redacted" in "\n".join(domain_owner._unknown("registrant", "redacted")))
+    fake_host = {"ok": True, "ip": "1.2.3.4", "asn": "AS1", "holder": "X",
+                 "prefix": "1.2.3.0/24", "country": "Egypt", "country_code": "EG",
+                 "isp": "X", "sources": ["RIPEstat"], "all_ips": ["1.2.3.4"],
+                 "ptr": ""}
+    record("offline", "owner: every hosting line names its source",
+           "sources: RIPEstat" in domain_owner._section_hosting(fake_host))
+
+    # ---- the people part, on fixed pages so the parsing is checked for real
+    page = ('<a href="https://html.duckduckgo.com/l.php?uddg='
+            'https%3A%2F%2Fexample.org%2Fteam%22>team</a> '
+            '<span>write to info@example.org</span>')
+    record("offline", "owner: a search result counts only if it names the address",
+           domain_owner._hosts_mentioning(page, r'uddg=([^"&]+)',
+                                          "info@example.org") == ["example.org"])
+    record("offline", "owner: an engine that drops the quotes yields nothing",
+           domain_owner._hosts_mentioning(page, r'uddg=([^"&]+)',
+                                          "other@example.org") == [])
+    record("offline", "owner: a placeholder address is not a mailbox",
+           domain_owner._mailbox_ok("your@email.com") == ""
+           and domain_owner._mailbox_ok("info@banquemisr.com") == "info@banquemisr.com")
+    record("offline", "owner: DMARC report addresses are read out of the record",
+           domain_owner._emails_in("v=DMARC1; p=none; rua=mailto:dmarc@bank.com")
+           == {"dmarc@bank.com"})
+    record("offline", "owner: the record kind is named",
+           domain_owner._txt_kind("v=DMARC1; p=none") == "DMARC record"
+           and domain_owner._txt_kind("v=spf1 -all") == "SPF record")
+
+    # ---- the image tab, on files built here so the answer is known
+    import image_forensics
+    import tempfile
+    from PIL import Image
+    tmp = tempfile.mkdtemp(prefix="osint-test-")
+    photo = os.path.join(tmp, "photo.jpg")
+    exif = Image.Exif()
+    exif[271] = "Canon"                      # Make
+    exif[272] = "Canon EOS 40D"              # Model
+    exif[305] = "GIMP 2.4.5"                 # Software
+    exif[306] = "2020:01:02 03:04:05"        # DateTime
+    Image.new("RGB", (64, 48), (120, 40, 10)).save(photo, exif=exif)
+    stripped = os.path.join(tmp, "stripped.jpg")
+    Image.new("RGB", (64, 48), (120, 40, 10)).save(stripped)
+    res = image_forensics.analyze(photo)
+    record("offline", "image: the camera and the software are read from EXIF",
+           res["ok"] and res["exif"].get("Model") == "Canon EOS 40D"
+           and res["software_exif"] == "GIMP 2.4.5", str(res.get("exif", {}).get("Model")))
+    record("offline", "image: SHA-256 is 64 hex characters",
+           len(res["hashes"].get("sha256", "")) == 64)
+    record("offline", "image: a stripped file says so instead of guessing",
+           not image_forensics.analyze(stripped)["exif"]
+           and "no EXIF" in image_forensics.format_report(
+               image_forensics.analyze(stripped)))
+    record("offline", "image: an editor in the software tag is called out",
+           any("image editor" in n for n in res.get("notes", [])))
+    record("offline", "image: a missing file is reported, not crashed on",
+           image_forensics.analyze(os.path.join(tmp, "nope.jpg"))["ok"] is False)
+    record("offline", "image: the perceptual hash survives a re-save",
+           image_forensics.analyze(photo)["hashes"]["dhash"] ==
+           image_forensics.analyze(stripped)["hashes"]["dhash"])
+    links = image_forensics.reverse_links(image_forensics.analyze(photo))
+    record("offline", "image: three engines are offered, each its own site",
+           len(links) == 3 and all(u.startswith("https://") for _n, u in links),
+           str(links))
+    links_url = image_forensics.reverse_links({"url": "https://example.com/a.jpg"})
+    record("offline", "image: a public url is handed to the engines directly",
+           all("example.com/a.jpg" in u for _n, u in links_url), str(links_url))
+    record("offline", "image: the report says the search runs on their sites",
+           "runs on those sites" in image_forensics.format_report(res))
 
     # ---- the verdict rules, with fixed data so they never flake
     real_check, real_lookup = domain_intel.check, ip_lookup.lookup

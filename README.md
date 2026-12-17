@@ -61,6 +61,25 @@ A desktop app for finding where a person or a handle appears online.
   (sadiesink_ for Sadie Sink) are tried early.
 - **A 100-follower floor** on the archive and second-mirror routes, so a
   near-empty account is not reported as a hit for a famous name.
+- **Owner tab** («مين ورا الدومين»): one domain in, and the registry record
+  (registrar, registration date, status, nameservers, abuse contact), the DNS
+  answers, the address it resolves to with the ASN and network that carry it,
+  the certificate history from certificate transparency, the neighbours -
+  the hostnames seen on the same address and the domains on the same
+  nameserver - and the people part: the mailboxes the domain publishes in its
+  own TXT and DMARC records, the contact details printed on the site's own
+  pages (mailbox, phone number, and the page each came from), and whether the
+  same address is listed on other domains (its Gravatar profile, then the
+  public web). Every line names the source that answered it, and a source with
+  nothing prints غير معروف with the reason instead of a guess. No key, no
+  account, no paid API.
+- **Image tab** («تفتيش الصورة»): pick a picture and the app reads what is
+  actually inside the file - the real type from the bytes, dimensions, camera
+  make and model, capture time, GPS with a map link, the software that last
+  saved it, the EXIF thumbnail, and a SHA-256 plus two perceptual hashes. Then
+  three buttons open Google Lens, Yandex and TinEye on that image's own upload
+  page, with the file path on the clipboard. Nothing is uploaded from the app,
+  and the app never claims which account posted a picture anywhere.
 - **Text zoom**: minus / plus in the top bar, Ctrl+plus, Ctrl+minus, Ctrl+0 and
   Ctrl+scroll, 85% to 200%, remembered between runs. The app opens at 170%.
 - **Rebranded UI** and the original About panel removed.
@@ -74,6 +93,9 @@ A desktop app for finding where a person or a handle appears online.
 ## Files that must sit next to app.py
 
 `app.py`, `engine.py`, `tools.py`, `data.json` - all four are required.
+`domain_owner.py` is needed by the Owner tab and `image_forensics.py` by the
+Image tab; without them those two tabs say the file is missing instead of
+failing to open.
 `icon.ico` and the `icons/` folder are optional; without them the app draws its
 own badges.
 
@@ -117,6 +139,51 @@ If `python` is not on PATH on Windows, use `py app.py`.
   make the archive rows fail with a connection error.
 - A name search with the full 2,270-site pass takes minutes, because every
   candidate username is checked against every site.
+- **Owner tab**: a registrant is published for almost no domain - the .com,
+  .net and .org registries redact it - so "who registered it" usually answers
+  with the registrar and the date, and says غير معروف for the person. .eg has
+  no RDAP and no WHOIS service at all, so an Egyptian domain shows the DNS,
+  hosting and certificate parts and says غير معروف for the registry part.
+  No free source lists the domains a registrar holds; that is sold data, and
+  the tab says so instead of inventing a list.
+- **Owner tab, speed**: crt.sh is the slow source (up to ~20s for a domain with
+  hundreds of certificates) and rate-limits under load, so it falls back to
+  certspotter, and the panel shows the other sections while it runs.
+- **Owner tab, the people part**: a mailbox is only reported when a page or a
+  record actually carries it, and every one shows where it came from. The
+  "same email elsewhere" search only counts a result when the exact address
+  appears in that result's own block, because an engine that drops the quotes
+  returns pages about the words, not pages that mention the address. From a
+  datacentre network DuckDuckGo and Mojeek refuse outright; from a home
+  connection they usually answer, and the panel reports which engine refused.
+  Gravatar is the second signal: it lists the accounts the address itself
+  published.
+- **Image tab**: the three reverse-search engines take an uploaded file, not a
+  path, so a local image can only be handed over on their own pages; the app
+  opens the page and puts the path on the clipboard. A public image URL can be
+  passed straight to the engine instead. Coordinates come only from the file:
+  an image with no GPS block says غير معروف, because a wrong location is worse
+  than none.
+
+## Free sources used by the Owner tab
+
+All keyless, all public, each named on the line it produced:
+
+- **RDAP via rdap.org** - the registry record: registrar, dates, status,
+  nameservers, abuse contact.
+- **Cloudflare DoH** (Google DNS as fallback) - A, AAAA, NS, MX, TXT, PTR.
+- **RIPEstat** - the ASN and the announced range that carry an address.
+- **ip-api.com** - country and network name. Its free tier is for
+  non-commercial use; if this tool is ever sold, this one has to be replaced.
+- **ipquery.io**, **RDAP for the IP** - fallbacks when RIPEstat has no answer.
+- **crt.sh**, then **certspotter** - certificate transparency: every issuance,
+  its issuer, and the other names on the same certificate.
+- **Mnemonic passive DNS** - the hostnames seen on an address and the domains
+  whose NS record is a given nameserver. **HackerTarget** is the fallback for
+  the reverse-IP part.
+
+The Image tab uses no network source at all except the three engines you open
+in the browser, and those are opened, never scraped.
 
 ## Credits
 
@@ -158,7 +225,6 @@ It edits `data.json` in place. Expect roughly 3 to 6 minutes for the whole list
 on a home connection, and run it again whenever the list changes.
 
 ## Third-party
-
 The tool leans on other people's work, and each project keeps its own licence.
 The full text of every licence, and exactly what we take from each project, is
 in [CREDITS.md](CREDITS.md).
