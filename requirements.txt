@@ -4,4 +4,7 @@ requests
 pysocks
 python-bidi
 arabic-reshaper
-holehe
+# pinned: the Email tab imports holehe.core and holehe.modules directly, so a
+# version bump can change how the tab behaves. 1.61 is the version this was
+# built and tested against.
+holehe==1.61
