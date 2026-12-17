@@ -170,6 +170,53 @@ in [CREDITS.md](CREDITS.md).
 - **customtkinter** (MIT), **pillow** (MIT-CMU), **requests** (Apache-2.0),
   **pysocks** (BSD-3-Clause), **python-bidi** (LGPL-3.0), **arabic-reshaper** (MIT)
 
+## Reverse image search (Kali / Linux)
+
+`reverse-image/` is a second tool in this repo: it takes an image, asks seven free
+reverse-image engines where that image appears, and reads the account behind each
+hit. It runs locally only: the image goes to the engines themselves, and nothing
+is stored on any server of ours.
+
+Requirements:
+
+- **Node.js 20 or newer** and **npm**
+- **Chromium** (the tool drives it in the background)
+
+```bash
+sudo apt update
+sudo apt install -y nodejs npm chromium
+node -v      # must be v20 or newer
+```
+
+Chromium installs **alongside** Firefox. It does not replace it, does not change
+it, and does not touch its profile, settings or data. Firefox stays your default
+browser; to confirm that:
+
+```bash
+xdg-settings set default-web-browser firefox.desktop
+xdg-settings get default-web-browser   # should print firefox.desktop
+```
+
+Install and run:
+
+```bash
+cd reverse-image
+npm install
+npm start
+```
+
+Then open <http://127.0.0.1:8765> in Firefox, upload an image, and press the
+search button.
+
+If Google Lens or TinEye show a verification page instead of results, run it with
+a visible browser:
+
+```bash
+HEADLESS=0 npm start
+```
+
+Full install notes in Arabic: [`reverse-image/README.md`](reverse-image/README.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE), which carries the original copyright notice and
