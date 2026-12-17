@@ -4,3 +4,4 @@ requests
 pysocks
 python-bidi
 arabic-reshaper
+holehe
