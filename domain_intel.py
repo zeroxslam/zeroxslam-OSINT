@@ -86,8 +86,21 @@ def clean_domain(text):
         return ""
     if "://" not in t:
         t = "http://" + t
-    host = urllib.parse.urlparse(t).hostname or ""
-    return host.lstrip(".").rstrip(".")
+    try:
+        host = urllib.parse.urlparse(t).hostname or ""
+    except ValueError:
+        return ""
+    host = host.strip().lstrip(".").rstrip(".")
+    # Anything that is not a plain hostname is not a domain: it would otherwise
+    # be handed to whois, DNS and HTTP, which is how one bad input used to hold
+    # the whole check open for a minute.
+    if not host or len(host) > 253:
+        return ""
+    if not re.match(r"^[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)+$", host):
+        return ""
+    if host.rsplit(".", 1)[-1].isdigit():      # an IPv4 address, not a domain
+        return ""
+    return host
 
 
 def _block(status, error=""):
