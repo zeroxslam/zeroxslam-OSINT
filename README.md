@@ -33,10 +33,10 @@ further down.
 
 A desktop app for finding where a person or a handle appears online.
 
-- **Username lookup** - type a username and it is checked against 2,273 sites,
+- **Username lookup** - type a username and it is checked against 2,270 sites,
   with the social platforms checked first.
 - **Name search** - type a display name. It searches the web for that name,
-  runs the same name as candidate usernames against the 2,273 sites, and reads
+  runs the same name as candidate usernames against the 2,270 sites, and reads
   each platform's own profile page. Instagram and Facebook are read live
   through public routes, with a dated archive copy as the fallback.
 
@@ -115,7 +115,7 @@ If `python` is not on PATH on Windows, use `py app.py`.
   falls through to the archive and is never reported as "not found".
 - archive.org rate-limits: more than a few runs in a couple of minutes will
   make the archive rows fail with a connection error.
-- A name search with the full 2,273-site pass takes minutes, because every
+- A name search with the full 2,270-site pass takes minutes, because every
   candidate username is checked against every site.
 
 ## Credits

@@ -380,14 +380,6 @@
   "urlMain": "https://chaos.social/",
   "username_claimed": "ordnung"
  },
- "Chatujme.cz": {
-  "errorMsg": "Neexistujicí profil",
-  "errorType": "message",
-  "regexCheck": "^[a-zA-Z][a-zA-Z1-9_-]*$",
-  "url": "https://profil.chatujme.cz/{}",
-  "urlMain": "https://chatujme.cz/",
-  "username_claimed": "david"
- },
  "Chess": {
   "errorMsg": "Username is valid",
   "errorType": "message",
@@ -1396,13 +1388,6 @@
   "url": "https://linuxfr.org/users/{}",
   "urlMain": "https://linuxfr.org/",
   "username_claimed": "pylapp"
- },
- "Listed": {
-  "errorType": "response_url",
-  "errorUrl": "https://listed.to/@{}",
-  "url": "https://listed.to/@{}",
-  "urlMain": "https://listed.to/",
-  "username_claimed": "listed"
  },
  "LiveJournal": {
   "errorType": "status_code",
@@ -4915,14 +4900,6 @@
   "url": "https://dalek.zone/a/{}",
   "urlMain": "https://dalek.zone",
   "username_claimed": "saruya",
-  "errorType": "status_code",
-  "calibration": "answers_not_found",
-  "calibration_note": "http 404"
- },
- "Lenov": {
-  "url": "https://lenov.ru/user/{}/",
-  "urlMain": "https://lenov.ru",
-  "username_claimed": "admin",
   "errorType": "status_code",
   "calibration": "answers_not_found",
   "calibration_note": "http 404"

@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+run.sh
+shot.py
+shot2.py
+shot3.sh
