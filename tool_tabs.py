@@ -8,6 +8,7 @@ Nothing here invents a value: every line comes from ip_lookup, domain_intel or
 identity_intel, and a source that cannot answer says so.
 """
 
+import re
 import threading
 
 import domain_intel
@@ -29,12 +30,61 @@ MODE_HINT = {
 }
 MODE_STATUS = {
     "ip": "IP lookup  |  country, network, timezone",
-    "domain": "Domain check  |  a verdict first, then the evidence",
-    "email": "Email check  |  mail server, disposable, gravatar, breaches",
+    "domain": "Domain check  |  verdict, evidence, then subdomains and public emails",
+    "email": "Email check  |  accounts found / not found / unknown, then the mail check",
     "phone": "Phone check  |  country, network, line type",
 }
 
 MODES = tuple(MODE_LABEL)
+
+
+_SKIP_LINE = re.compile(
+    r"(skipped|not configured|no api key|set [A-Z0-9_]*API_KEY|requires? an? api key"
+    r"|not available in this build|disabled)", re.I)
+
+
+def _answers_only(text):
+    """Drop lines that report a capability as skipped or missing.
+
+    A line that says "breaches: skipped (set HIBP_API_KEY)" is not a result,
+    so it is not printed. A source that failed at run time is different: that
+    stays, because "unavailable, here is why" is the answer.
+    """
+    lines = []
+    for line in (text or "").splitlines():
+        if _SKIP_LINE.search(line) and "unavailable" not in line.lower():
+            continue
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _email_accounts(value):
+    """Email -> the sites where that address has an account (holehe).
+
+    Imported here, not at the top of the file, so the app still starts if the
+    module is missing: it then says so in the panel instead of failing to open.
+    """
+    try:
+        import email_intel
+    except Exception as exc:
+        return ("email_intel.py is not next to app.py (%s)\n"
+                "copy it there, then run: pip install holehe" % exc)
+    try:
+        return email_intel.format_report(email_intel.check_email(value))
+    except Exception as exc:
+        return "accounts check failed: %s: %s" % (type(exc).__name__, exc)
+
+
+def _domain_harvest(value):
+    """Domain -> subdomains from certificate transparency, public addresses."""
+    try:
+        import domain_harvest
+    except Exception as exc:
+        return "domain_harvest.py is not next to app.py (%s)" % exc
+    try:
+        return domain_harvest.format_report(domain_harvest.harvest(value))
+    except Exception as exc:
+        return "harvest failed: %s: %s" % (type(exc).__name__, exc)
 
 
 def describe(mode, value, emit):
@@ -51,10 +101,22 @@ def describe(mode, value, emit):
         emit("-" * 58)
         emit("")
         emit(domain_intel.as_text(domain_intel.check(value)))
+        emit("")
+        emit("-" * 58)
+        emit("")
+        emit("SUBDOMAINS AND PUBLIC EMAILS  |  certificate transparency + the site")
+        emit("")
+        emit(_domain_harvest(value))
     elif mode == "email":
-        emit(identity_intel.email_check(value))
+        emit("EMAIL ACCOUNTS  |  found / not found / unknown")
+        emit("")
+        emit(_email_accounts(value))
+        emit("")
+        emit("-" * 58)
+        emit("")
+        emit(_answers_only(identity_intel.email_check(value)))
     elif mode == "phone":
-        emit(identity_intel.phone_check(value))
+        emit(_answers_only(identity_intel.phone_check(value)))
     else:
         emit("unknown tool: %s" % mode)
 

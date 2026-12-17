@@ -54,6 +54,11 @@ MODE_LABELS = {"username": "Username lookup", "name": "Name search",
                "ip": "IP", "domain": "Domain", "email": "Email", "phone": "Phone"}
 FONT = "Segoe UI"
 
+# How many sites data.json holds. It is filled in when the file is loaded, and
+# every label that used to say "481" reads it instead, so the number in the
+# text always matches the list the scan actually ran on.
+SITE_COUNT = 481
+
 # ---------------------------------------------------------------------
 # TEXT SCALE  |  every font size in the app goes through ui_px(), so one
 # value enlarges or shrinks all of it: main window, rows, history,
@@ -251,7 +256,9 @@ def apply_scale(value):
         except Exception:
             pass
 
-DEFAULT_THREADS = 10
+THREADS_MIN = 5
+THREADS_MAX = 200
+DEFAULT_THREADS = 120
 
 # ---- palette (black theme, one accent colour) ----
 BG = "#08090c"
@@ -292,6 +299,7 @@ STATUS = {
     "not found": ("Not found",                    MUTED),
     "invalid":   ("Invalid username format",      MUTED),
     "error":     ("Blocked / unverified",         AMBER),
+    "unknown":   ("Unknown - site not verified",  AMBER),
     "manual":    ("Not checked - open to verify", AMBER),
 }
 
@@ -604,6 +612,42 @@ NAME_ORDER = [
     ("x", "X"),
 ]
 
+# The sites he asked for, added to the name search. Each one is a profile URL
+# with {handle} in it, so the same check-links path works on it unchanged.
+# The "not found" and "wall" strings are the generic ones: when a page says
+# none of them the row says "could not tell", never "no account".
+NAME_GENERIC_NOT_FOUND = (
+    "page not found", "404 not found", "couldn't find", "could not find",
+    "could not be found", "doesn't exist", "does not exist", "user not found",
+    "no longer available", "sorry, this page", "profile not found",
+)
+NAME_GENERIC_WALL = ("log in", "login", "sign up", "signup", "create an account",
+                     "join now", "captcha", "are you a robot")
+NAME_EXTRA_PLATFORMS = {
+    "tiktok": ("TikTok", "tiktok.com", ("tiktok.com",), "https://www.tiktok.com/@{handle}"),
+    "reddit": ("Reddit", "reddit.com", ("reddit.com",), "https://www.reddit.com/user/{handle}"),
+    "pinterest": ("Pinterest", "pinterest.com", ("pinterest.com",), "https://www.pinterest.com/{handle}/"),
+    "linkedin": ("LinkedIn", "linkedin.com", ("linkedin.com",), "https://www.linkedin.com/in/{handle}"),
+    "github": ("GitHub", "github.com", ("github.com",), "https://github.com/{handle}"),
+    "twitch": ("Twitch", "twitch.tv", ("twitch.tv",), "https://www.twitch.tv/{handle}"),
+    "medium": ("Medium", "medium.com", ("medium.com",), "https://medium.com/@{handle}"),
+    "vk": ("VK", "vk.com", ("vk.com",), "https://vk.com/{handle}"),
+    "threads": ("Threads", "threads.net", ("threads.net",), "https://www.threads.net/@{handle}"),
+    "tumblr": ("Tumblr", "tumblr.com", ("tumblr.com",), "https://{handle}.tumblr.com"),
+    "flickr": ("Flickr", "flickr.com", ("flickr.com",), "https://www.flickr.com/people/{handle}"),
+    "behance": ("Behance", "behance.net", ("behance.net",), "https://www.behance.net/{handle}"),
+    "dribbble": ("Dribbble", "dribbble.com", ("dribbble.com",), "https://dribbble.com/{handle}"),
+    "soundcloud": ("SoundCloud", "soundcloud.com", ("soundcloud.com",), "https://soundcloud.com/{handle}"),
+    "steam": ("Steam", "steamcommunity.com", ("steamcommunity.com",), "https://steamcommunity.com/id/{handle}"),
+    "gitlab": ("GitLab", "gitlab.com", ("gitlab.com",), "https://gitlab.com/{handle}"),
+    "goodreads": ("Goodreads", "goodreads.com", ("goodreads.com",), "https://www.goodreads.com/{handle}"),
+}
+for _key, (_label, _site, _hosts, _url) in NAME_EXTRA_PLATFORMS.items():
+    NAME_PLATFORMS[_key] = {"site": _site, "hosts": _hosts, "url": _url,
+                            "reserved": set(), "not_found": NAME_GENERIC_NOT_FOUND,
+                            "wall": NAME_GENERIC_WALL}
+    NAME_ORDER.append((_key, _label))
+
 NAME_CHALLENGE_MARKERS = (
     "captcha", "unusual traffic", "verify you are human", "are you a robot",
     "challenge-form", "b_captcha", "please complete the following challenge",
@@ -613,7 +657,7 @@ NAME_HANDLE_RE = re.compile(r"^[A-Za-z0-9._]{1,50}$")
 
 
 # =====================================================================
-# MERGED PASS  (display name -> candidate usernames -> the 481 sites)
+# MERGED PASS  (display name -> candidate usernames -> every site in data.json)
 # ---------------------------------------------------------------------
 # The Bing pass above finds accounts that carry the display name. It
 # misses everyone who uses a username instead. So the same display name
@@ -631,7 +675,8 @@ NAME_HANDLE_RE = re.compile(r"^[A-Za-z0-9._]{1,50}$")
 NAME_CAND_DEFAULT = 6            # usernames tried per name, out of the box
 NAME_CAND_MAX = 12
 NAME_CAND_MIN = 1
-SITE_HDR_IDLE = "USERNAME CHECK  |  the same name as usernames, on the tool's 481 sites"
+SITE_HDR_IDLE = ("USERNAME CHECK  |  the same name as usernames, on the tool's %d sites"
+                 % SITE_COUNT)
 
 # Arabic -> Latin. The first spelling of each letter is the default one.
 AR_LETTERS = {
@@ -796,6 +841,56 @@ def name_latin_forms(word):
             if swapped != candidate and swapped not in forms:
                 forms.append(swapped)
     return forms[:4]
+
+
+GEN_YEARS = [str(y) for y in range(1990, 2011)]
+GEN_ENDINGS = ["1", "7", "700", "123", "_", "official", "x", "eg", "2026"]
+
+
+def name_generate(display_name):
+    """Every handle worth trying for one name, in the order he asked for.
+
+    Joined first (eyadhassan), then the separators (eyad.hassan, eyad_hassan,
+    eyad-hassan), then the two usual years (eyadhassan19, eyadhassan2000),
+    then every year 1990-2010, then the common endings. An Arabic name also
+    gets its other Latin spellings (اياد -> eyad, iyad, ayad) in every shape.
+    Nothing is guessed about the person: these are shapes of the same name.
+    """
+    raw = re.split(r"[^0-9A-Za-z\u0600-\u06FF]+", name_fold(display_name))
+    words = [w for w in raw if w]
+    if not words:
+        return []
+    forms = [name_latin_forms(w) or [w] for w in words]
+    base = [f[0] for f in forms]
+    spellings = [base]
+    for index, options in enumerate(forms):
+        for alt in options[1:]:
+            other = list(base)
+            other[index] = alt
+            if other not in spellings:
+                spellings.append(other)
+
+    out = []
+
+    def add(value):
+        value = re.sub(r"[^a-z0-9._-]", "", (value or "").lower()).strip("._-")
+        if 2 <= len(value) <= 30 and value not in out:
+            out.append(value)
+
+    for spelling in spellings:
+        add("".join(spelling))
+        add(".".join(spelling))
+        add("_".join(spelling))
+        add("-".join(spelling))
+    for spelling in spellings:
+        joined = "".join(spelling)
+        add(joined + "19")
+        add(joined + "2000")
+    for year in GEN_YEARS:
+        add("".join(base) + year)
+    for ending in GEN_ENDINGS:
+        add("".join(base) + ending)
+    return out[:80]
 
 
 def name_candidates(display_name, limit=NAME_CAND_DEFAULT):
@@ -2863,6 +2958,13 @@ class App(ctk.CTk):
             pil = load_icon_pil(p)
             self.icons[p["key"]] = ctk.CTkImage(light_image=pil, dark_image=pil, size=(36, 36))
             self.icon_uri[p["key"]] = pil_to_uri(pil.resize((72, 72), Image.LANCZOS))
+        # the name-search platforms read the same icons/ folder, keyed by label
+        for _key, _label in NAME_ORDER:
+            if _label in self.icons:
+                continue
+            _pil = load_icon_pil(dict(key=_label, aliases=[_key], color="#2a2f3d",
+                                      glyph=_label[:2]))
+            self.icons[_label] = ctk.CTkImage(light_image=_pil, dark_image=_pil, size=(36, 36))
         badge = make_badge("#1b2030", "#", 96)
         self.other_icon = ctk.CTkImage(light_image=badge, dark_image=badge, size=(36, 36))
         web = make_badge(ACCENT, "TW", 96)
@@ -2914,10 +3016,19 @@ class App(ctk.CTk):
             with open(resource_path("data.json"), encoding="utf-8") as f:
                 sites = json.load(f)
             sites.pop("$schema", None)
-            return sites
         except Exception as e:
             messagebox.showerror(APP_NAME, f"Could not load data.json:\n{e}")
             sys.exit(1)
+        # the count in the labels comes from the file, never from a typed number
+        global SITE_COUNT, SITE_HDR_IDLE
+        SITE_COUNT = len(sites)
+        SITE_HDR_IDLE = ("USERNAME CHECK  |  the same name as usernames, "
+                         "on the tool's %d sites" % SITE_COUNT)
+        # sites imported from Maigret and never checked by hand: their "not
+        # found" is turned into "unknown" in _worker before it reaches a row
+        self.unverified = {n for n, i in sites.items()
+                           if isinstance(i, dict) and i.get("unverified")}
+        return sites
 
     def _zoom_text(self):
         return "%d%%" % int(round(UI_SCALE * 100))
@@ -2952,7 +3063,6 @@ class App(ctk.CTk):
         tools.save_json(tools.CONFIG_FILE, {
             "mode": self.mode,
             "threads": int(self.threads.get()),
-            "adult": bool(self.adult.get()),
             "variations": bool(self.var_sw.get()),
             "proxy": self.proxy,
             "sound": self.sound_on,
@@ -3009,8 +3119,10 @@ class App(ctk.CTk):
 
     # ---- main UI (every widget gets an explicit background so no "boxes" show behind text)
     def _section(self, text, top=14):
-        ctk.CTkLabel(self.scroll, text=text, text_color=MUTED, fg_color=BG,
-                     font=ctk_font(15, "bold")).pack(anchor="w", pady=(top, 2))
+        label = ctk.CTkLabel(self.scroll, text=text, text_color=MUTED, fg_color=BG,
+                             font=ctk_font(15, "bold"))
+        label.pack(anchor="w", pady=(top, 2))
+        return label
 
     def _small_btn(self, parent, text, cmd, width=84):
         return sized(ctk.CTkButton(parent, text=text, width=width, height=32, fg_color=CARD_HI,
@@ -3082,7 +3194,8 @@ class App(ctk.CTk):
             border_width=1, border_color=BORDER, text_color=TEXT, font=ctk_font(18, "bold"),
             command=lambda: self._zoom(1)), 34, 32, 18)
         self.zoom_plus.pack(side="left")
-        for text, cmd in (("History", self.open_history), ("Settings", self.open_settings)):
+        for text, cmd in (("Report", self.export_report), ("History", self.open_history),
+                          ("Settings", self.open_settings)):
             self._small_btn(right, text, cmd).pack(side="left", padx=(8, 0))
 
         # search card
@@ -3114,32 +3227,63 @@ class App(ctk.CTk):
         opts = ctk.CTkFrame(card, fg_color=CARD)
         self.opts = opts
         opts.pack(fill="x", padx=16, pady=(0, 14))
-        self.adult = sized(ctk.CTkSwitch(opts, text="Adult sites", text_color=MUTED, progress_color=ACCENT,
-                                   font=ctk_font(16), bg_color=CARD), None, None, 16)
-        self.adult.pack(side="left")
-        if self.cfg.get("adult"):
-            self.adult.select()
-        self.var_sw = sized(ctk.CTkSwitch(opts, text="Try variations", text_color=MUTED, progress_color=ACCENT,
-                                    font=ctk_font(16), bg_color=CARD), None, None, 16)
-        self.var_sw.pack(side="left", padx=(18, 0))
+
+        # row 1: the switches and the thread count
+        controls = ctk.CTkFrame(opts, fg_color=CARD)
+        controls.pack(fill="x")
+        self.var_sw = sized(ctk.CTkSwitch(controls, text="Try variations", text_color=MUTED,
+                                    progress_color=ACCENT, font=ctk_font(16), bg_color=CARD),
+                            None, None, 16)
+        self.var_sw.pack(side="left")
         if self.cfg.get("variations"):
             self.var_sw.select()
-        ctk.CTkLabel(opts, text="Threads", text_color=MUTED, fg_color=CARD,
+        self.rec_sw = sized(ctk.CTkSwitch(controls, text="Recursive (depth 2)", text_color=MUTED,
+                                   progress_color=ACCENT, font=ctk_font(16), bg_color=CARD),
+                            None, None, 16)
+        self.rec_sw.pack(side="left", padx=(20, 0))
+        ctk.CTkLabel(controls, text="Threads", text_color=MUTED, fg_color=CARD,
                      font=ctk_font(16)).pack(side="left", padx=(24, 6))
         thr = self.cfg.get("threads", DEFAULT_THREADS)
-        thr = thr if isinstance(thr, int) and 5 <= thr <= 50 else DEFAULT_THREADS
-        self.threads = ctk.CTkSlider(opts, from_=5, to=50, number_of_steps=45, width=130,
+        thr = thr if isinstance(thr, int) and THREADS_MIN <= thr <= THREADS_MAX else DEFAULT_THREADS
+        self.threads = ctk.CTkSlider(controls, from_=THREADS_MIN, to=THREADS_MAX,
+                                     number_of_steps=THREADS_MAX - THREADS_MIN, width=130,
                                      progress_color=ACCENT, button_color=ACCENT, bg_color=CARD,
                                      command=lambda v: self.thr_lbl.configure(text=str(int(v))))
         self.threads.set(thr)
         self.threads.pack(side="left")
-        self.thr_lbl = ctk.CTkLabel(opts, text=str(thr), width=28, text_color=TEXT,
+        self.thr_lbl = ctk.CTkLabel(controls, text=str(thr), width=34, text_color=TEXT,
                                     fg_color=CARD, font=ctk_font(16))
         self.thr_lbl.pack(side="left", padx=(6, 0))
-        self.export_btn = sized(ctk.CTkButton(opts, text="Export", width=90, height=30, fg_color=CARD_HI,
-                                        hover_color="#202638", border_width=1, border_color=BORDER,
-                                        command=self.export, font=ctk_font(13)), 90, 30, 13)
+
+        # row 2: the actions. On their own row they never run into the thread
+        # count, and every one of the six tabs keeps the same card height.
+        self.opts_btns = ctk.CTkFrame(opts, fg_color=CARD)
+        self.opts_btns.pack(fill="x", pady=(8, 0))
+        self.export_btn = sized(ctk.CTkButton(
+            self.opts_btns, text="Export", width=90, height=30, fg_color=CARD_HI,
+            hover_color="#202638", border_width=1, border_color=BORDER,
+            command=self.export, font=ctk_font(13)), 90, 30, 13)
         self.export_btn.pack(side="right")
+        self.verify_btn = sized(ctk.CTkButton(
+            self.opts_btns, text="Verify links", width=112, height=30, fg_color=CARD_HI,
+            hover_color="#202638", border_width=1, border_color=BORDER,
+            command=self.verify_links, font=ctk_font(13)), 112, 30, 13)
+        self.verify_btn.pack(side="right", padx=(0, 8))
+        if (os.environ.get("GEMINI_API_KEY") or "").strip():
+            # no key, no button: a feature that cannot answer is not shown at all
+            self.summary_btn = sized(ctk.CTkButton(
+                self.opts_btns, text="AI summary", width=110, height=30, fg_color=CARD_HI,
+                hover_color="#202638", border_width=1, border_color=BORDER,
+                command=self.ai_summary, font=ctk_font(13)), 110, 30, 13)
+            self.summary_btn.pack(side="right", padx=(0, 8))
+
+        # the four tool tabs keep an options row of the same height, so the
+        # search card does not jump when the tab changes
+        self.tool_opts = ctk.CTkFrame(card, fg_color=CARD)
+        ctk.CTkLabel(self.tool_opts, text="Public data only  |  the check runs on Enter",
+                     text_color=MUTED, fg_color=CARD, font=ctk_font(15)).pack(anchor="w")
+        ctk.CTkLabel(self.tool_opts, text=" ", text_color=MUTED, fg_color=CARD,
+                     font=ctk_font(13)).pack(anchor="w", pady=(14, 0))
 
         # name-search options: shown instead of the username options
         self.name_opts = ctk.CTkFrame(card, fg_color=CARD)
@@ -3169,9 +3313,16 @@ class App(ctk.CTk):
         self.name_cands_lbl = ctk.CTkLabel(self.name_opts, text=str(NAME_CAND_DEFAULT), width=24,
                                            text_color=TEXT, fg_color=CARD, font=ctk_font(16))
         self.name_cands_lbl.pack(side="left", padx=(6, 0))
-        sized(ctk.CTkButton(self.name_opts, text="Export", width=90, height=30, fg_color=CARD_HI,
-                      hover_color="#202638", border_width=1, border_color=BORDER,
-                      command=self.export_name, font=ctk_font(13)), 90, 30, 13).pack(side="right")
+        self.name_opts_btns = ctk.CTkFrame(self.name_opts, fg_color=CARD)
+        self.name_opts_btns.pack(fill="x", pady=(8, 0))
+        sized(ctk.CTkButton(self.name_opts_btns, text="Export", width=90, height=30,
+                      fg_color=CARD_HI, hover_color="#202638", border_width=1,
+                      border_color=BORDER, command=self.export_name,
+                      font=ctk_font(13)), 90, 30, 13).pack(side="right")
+        sized(ctk.CTkButton(self.name_opts_btns, text="Generate usernames", width=170,
+                      height=30, fg_color=ACCENT, hover_color="#1f6fe0",
+                      font=ctk_font(13, "bold"), command=self.open_generator),
+                      170, 30, 13).pack(side="right", padx=(0, 8))
 
         # progress
         prog = ctk.CTkFrame(wrap, fg_color=BG)
@@ -3191,7 +3342,26 @@ class App(ctk.CTk):
                                              scrollbar_button_hover_color=MUTED)
         self.scroll.pack(fill="both", expand=True)
 
-        self._section("SOCIAL MEDIA", top=4)
+        # GITHUB  |  the exact username, from GitHub's own API. It sits above
+        # the site rows and stays hidden until a search fills it.
+        self.gh_url = ""
+        self.gh_box = ctk.CTkFrame(self.scroll, fg_color=CARD, corner_radius=10,
+                                   border_width=1, border_color=BORDER)
+        gh_head = ctk.CTkFrame(self.gh_box, fg_color=CARD)
+        gh_head.pack(fill="x", padx=12, pady=(8, 0))
+        ctk.CTkLabel(gh_head, text="GITHUB  |  the exact username", text_color=MUTED,
+                     fg_color=CARD, font=ctk_font(15, "bold")).pack(side="left")
+        self.gh_open_btn = sized(ctk.CTkButton(
+            gh_head, text="Open profile", width=124, height=28, fg_color=CARD_HI,
+            hover_color="#202638", border_width=1, border_color=BORDER, text_color=TEXT,
+            font=ctk_font(13), command=lambda: self._open(self.gh_url)), 124, 28, 13)
+        self.gh_open_btn.pack(side="right")
+        self.gh_out = ctk.CTkTextbox(self.gh_box, fg_color=CARD, border_width=0, height=140,
+                                     text_color=TEXT, font=mono_font(13), wrap="word")
+        self.gh_out.pack(fill="x", padx=12, pady=(2, 10))
+        self.gh_out.bind("<Key>", lambda e: None if (e.state & 0x4) else "break")
+
+        self.social_hdr = self._section("SOCIAL MEDIA", top=4)
         for p in SOCIAL:
             self._add_pinned(p)
         self._section("WORK", top=16)
@@ -3215,12 +3385,23 @@ class App(ctk.CTk):
         # name-search results: a second scroll area, shown instead of this one
         self.name_scroll = ctk.CTkScrollableFrame(wrap, fg_color=BG, scrollbar_button_color=BORDER,
                                                   scrollbar_button_hover_color=MUTED)
-        ctk.CTkLabel(self.name_scroll, text="SOCIAL MEDIA", text_color=MUTED, fg_color=BG,
-                     font=ctk_font(15, "bold")).pack(anchor="w", pady=(4, 2))
+        # GITHUB  |  the name searched as a GitHub profile name, at the top of
+        # the name results, hidden until a search fills it
+        self.gh_name_box = ctk.CTkFrame(self.name_scroll, fg_color=CARD, corner_radius=10,
+                                        border_width=1, border_color=BORDER)
+        self.gh_name_head = ctk.CTkLabel(self.gh_name_box, text="GITHUB  |  name search",
+                                         text_color=MUTED, fg_color=CARD, anchor="w",
+                                         justify="left", wraplength=900, font=ctk_font(15, "bold"))
+        self.gh_name_head.pack(anchor="w", padx=12, pady=(8, 2))
+        self.gh_name_rows = ctk.CTkFrame(self.gh_name_box, fg_color=CARD)
+        self.gh_name_rows.pack(fill="x", padx=12, pady=(0, 10))
+        self.name_social_hdr = ctk.CTkLabel(self.name_scroll, text="SOCIAL MEDIA", text_color=MUTED,
+                                            fg_color=BG, font=ctk_font(15, "bold"))
+        self.name_social_hdr.pack(anchor="w", pady=(4, 2))
         self.name_box = ctk.CTkFrame(self.name_scroll, fg_color=BG)
         self.name_box.pack(fill="x")
 
-        # merged pass: every username the name was turned into, checked on the 481 sites
+        # merged pass: every username the name was turned into, checked on every site
         self.name_site_hdr = ctk.CTkLabel(
             self.name_scroll, text=SITE_HDR_IDLE,
             text_color=MUTED, fg_color=BG, font=ctk_font(15, "bold"))
@@ -3327,7 +3508,9 @@ class App(ctk.CTk):
             return
         self.username = user
         self.scan_time = datetime.now().strftime("%Y-%m-%d %H:%M")
+        self._github_user_begin(user)
         self.results = {}
+        self.unknown_n = 0
         for r in self.other_rows + self.var_rows:
             r["frame"].destroy()
         self.other_rows, self.var_rows = [], []
@@ -3342,8 +3525,7 @@ class App(ctk.CTk):
                 self.results[p["key"]] = {"status": "manual", "url": url}
                 self._set_row(w, "manual", url)
 
-        jobs = [("main", n, i, user, None) for n, i in self.sites.items()
-                if self.adult.get() or not i.get("isNSFW")]
+        jobs = [("main", n, i, user, None) for n, i in self.sites.items()]
 
         # username variations: checked on the pinned platforms only (fast)
         self.variants = tools.make_variations(user) if self.var_sw.get() else []
@@ -3363,6 +3545,7 @@ class App(ctk.CTk):
 
         self.total, self.done = len(jobs), 0
         self.stop_evt.clear()
+        self.scan_t0 = time.time()
         self.running = True
         self.search_btn.configure(state="disabled")
         self.stop_btn.configure(state="normal")
@@ -3396,6 +3579,10 @@ class App(ctk.CTk):
                     ctrl = check_site(name, info, random_username(), proxy=proxy)
                     if ctrl[2] == "found":
                         res = (res[0], res[1], "error")      # site answers "found" to anything
+                if info.get("unverified") and res[2] == "not found":
+                    # a site imported from Maigret and never checked by hand: a
+                    # clean "no account" from it is not evidence, so it reads unknown
+                    res = (res[0], res[1], "unknown")
                 return (kind, pkey, uname, res)
             except Exception:
                 return (kind, pkey, uname, (name, info.get("url", "").format(uname), "error"))
@@ -3417,6 +3604,19 @@ class App(ctk.CTk):
                 kind, data = self.q.get_nowait()
                 if kind == "result":
                     self._on_result(data)
+                elif kind == "github_user":
+                    self._on_github_user(data)
+                elif kind == "summary":
+                    self._on_summary(data)
+                elif kind == "links":
+                    self._on_links(data)
+                elif kind == "recursive_info":
+                    self.status_lbl.configure(
+                        text="Depth 2: %d handle(s) found in the pages, checking them..." % data)
+                elif kind == "recursive_progress":
+                    self.status_lbl.configure(text="Depth 2: checking %d / %d" % data)
+                elif kind == "recursive":
+                    self._on_recursive(data)
                 else:
                     self._on_done()
         except queue.Empty:
@@ -3429,6 +3629,8 @@ class App(ctk.CTk):
         if item:
             kind, pkey, uname, (name, url, status) = item
             if kind == "main":
+                if status == "unknown":
+                    self.unknown_n += 1
                 pin = self.site_to_pinned.get(name)
                 if pin:
                     self.results[pin] = {"status": status, "url": url}
@@ -3459,13 +3661,24 @@ class App(ctk.CTk):
             if self.results.get(k) is None and k in self.pinned_in_data:
                 self._set_row(w, "waiting")
         self.bar.set(1 if not stopped else self.done / max(self.total, 1))
+        elapsed = ""
+        if getattr(self, "scan_t0", None):
+            elapsed = "  |  %.0fs" % (time.time() - self.scan_t0)
+        tail = ""
+        if self.unknown_n:
+            # sites imported from Maigret that could not confirm a "no": the
+            # count is said out loud instead of passing as a clean negative
+            tail = "  |  %d unverified sites (unknown)" % self.unknown_n
         self.status_lbl.configure(
-            text=("Stopped  |  " if stopped else "Done  |  ") + f"{n_found} accounts found")
+            text=("Stopped  |  " if stopped else "Done  |  ") + f"{n_found} accounts found"
+                 + elapsed + tail)
         rows = self._rows()
         if rows:
             tools.add_history(self.username, rows)
         if not stopped:
             self._notify_done()
+            if getattr(self, "rec_sw", None) is not None and self.rec_sw.get():
+                self._recursive_begin()
 
     def _notify_done(self):
         if not self.sound_on:
@@ -3846,6 +4059,507 @@ class App(ctk.CTk):
         except Exception:
             pass
 
+    # =====================================================================
+    # GITHUB  |  the same value, looked up on GitHub's own API
+    # ---------------------------------------------------------------------
+    # The username tab gets the exact username: login, name, company,
+    # location, bio, repos, followers, created. The name tab gets the name
+    # searched as a GitHub profile name. Both are public reads; without a
+    # GITHUB_TOKEN the limit is 60 an hour, and a rate limit is shown as a
+    # rate limit instead of "no account".
+    # =====================================================================
+    def _github_user_begin(self, user):
+        try:
+            self.gh_box.pack_forget()
+            self.gh_out.delete("1.0", "end")
+            self.gh_url = ""
+        except Exception:
+            pass
+        threading.Thread(target=self._github_user_worker, args=(user,), daemon=True).start()
+
+    def _github_user_worker(self, user):
+        """Background thread: ask GitHub, hand the text to the UI thread."""
+        try:
+            import github_intel
+        except Exception as e:
+            self.q.put(("github_user", ("github_intel.py is not next to app.py (%s)\n"
+                                        "copy it there and search again" % e, None)))
+            return
+        try:
+            res = github_intel.lookup_user(user)
+            text = github_intel.format_user(res)
+        except Exception as e:
+            res, text = None, "=== github: %s ===\nfailed: %s: %s" % (user, type(e).__name__, e)
+        self.q.put(("github_user", (text, res)))
+
+    def _on_github_user(self, data):
+        text, res = data if isinstance(data, tuple) else (str(data), None)
+        try:
+            self.gh_out.delete("1.0", "end")
+            insert_rtl(self.gh_out, text or "")
+            url = ""
+            if isinstance(res, dict) and isinstance(res.get("user"), dict):
+                url = res["user"].get("html_url") or ""
+            self.gh_url = url
+            self.gh_open_btn.configure(state="normal" if is_web_link(url) else "disabled")
+            # GitHub keeps its place in the list: the card opens under the
+            # GitHub row itself, not above the social platforms
+            anchor = None
+            for key, row in self.pinned_rows.items():
+                if key.lower() == "github":
+                    anchor = row["frame"]
+            if anchor is not None:
+                self.gh_box.pack(fill="x", pady=(2, 6), after=anchor)
+            else:
+                self.gh_box.pack(fill="x", pady=(6, 2), before=self.social_hdr)
+        except Exception:
+            pass
+
+    def _github_name_begin(self, name):
+        try:
+            self.gh_name_box.pack_forget()
+            for w in list(self.gh_name_rows.winfo_children()):
+                w.destroy()
+            self.gh_name_head.configure(text="GITHUB  |  name search")
+        except Exception:
+            pass
+        threading.Thread(target=self._github_name_worker, args=(name,), daemon=True).start()
+
+    def _github_name_worker(self, name):
+        try:
+            import github_intel
+        except Exception as e:
+            self.name_q.put(("github_name", ({"ok": False,
+                            "error": "github_intel.py is not next to app.py (%s)" % e}, name)))
+            return
+        try:
+            res = github_intel.search_users(name)
+        except Exception as e:
+            res = {"ok": False, "error": "failed: %s: %s" % (type(e).__name__, e)}
+        self.name_q.put(("github_name", (res, name)))
+
+    def _on_github_name(self, data):
+        res, name = data if isinstance(data, tuple) else (data, "")
+        try:
+            for w in list(self.gh_name_rows.winfo_children()):
+                w.destroy()
+            if not res.get("ok"):
+                self.gh_name_head.configure(
+                    text="GITHUB  |  name search: %s" % (res.get("error") or "no answer"))
+                self._pack_gh_name()
+                return
+            items = res.get("items") or []
+            total = res.get("total") or len(items)
+            self.gh_name_head.configure(
+                text="GITHUB  |  name search for \"%s\": %d of %d user(s) whose profile name matches"
+                     % (name, len(items), total))
+            for item in items:
+                self._link_row(self.gh_name_rows,
+                               "%s   (%s)" % (item.get("login"), item.get("type") or "User"),
+                               item.get("html_url") or "", self.web_icon)
+            self._pack_gh_name()
+        except Exception:
+            pass
+
+    def _pack_gh_name(self):
+        """GitHub keeps its place in the name list: the card opens under its row."""
+        row = self.name_platform_rows.get("github")
+        if row is not None:
+            self.gh_name_box.pack(fill="x", pady=(2, 6), after=row["frame"])
+        else:
+            self.gh_name_box.pack(fill="x", pady=(6, 2), before=self.name_social_hdr)
+
+    # =====================================================================
+    # USERNAME GENERATOR  |  one name -> the handles worth trying
+    # =====================================================================
+    def open_generator(self):
+        name = self.entry.get().strip()
+        if not name:
+            self.status_lbl.configure(text="Type a display name first")
+            return
+        candidates = name_generate(name)
+        if not candidates:
+            self.status_lbl.configure(text="Nothing could be built from that name")
+            return
+        win = ctk.CTkToplevel(self)
+        win.title("Username generator")
+        win.geometry("540x600")
+        win.configure(fg_color=BG)
+        win.transient(self)
+        ctk.CTkLabel(win, text='Usernames from "%s"' % name, text_color=TEXT, fg_color=BG,
+                     font=ctk_font(19, "bold")).pack(anchor="w", padx=16, pady=(14, 2))
+        ctk.CTkLabel(win, text="%d built. Untick anything you do not want, then check the rest."
+                     % len(candidates), text_color=MUTED, fg_color=BG,
+                     font=ctk_font(14)).pack(anchor="w", padx=16)
+        box = ctk.CTkScrollableFrame(win, fg_color=CARD, border_width=1, border_color=BORDER)
+        box.pack(fill="both", expand=True, padx=16, pady=10)
+        checks = []
+        for value in candidates:
+            var = tk.BooleanVar(value=True)
+            ctk.CTkCheckBox(box, text=value, variable=var, font=ctk_font(15),
+                            text_color=TEXT, fg_color=ACCENT, border_color=BORDER,
+                            hover_color=CARD_HI).pack(anchor="w", pady=2)
+            checks.append((value, var))
+        bar = ctk.CTkFrame(win, fg_color=BG)
+        bar.pack(fill="x", padx=16, pady=(0, 12))
+
+        def start():
+            chosen = [v for v, var in checks if var.get()]
+            win.destroy()
+            if chosen:
+                self._start_generated(chosen)
+            else:
+                self.status_lbl.configure(text="Nothing ticked")
+
+        sized(ctk.CTkButton(bar, text="Check selected", width=150, height=34, fg_color=ACCENT,
+                      hover_color="#1f6fe0", font=ctk_font(15, "bold"),
+                      command=start), 150, 34, 15).pack(side="right")
+        self._small_btn(bar, "Cancel", win.destroy, width=90).pack(side="right", padx=(0, 8))
+        win.after(120, win.lift)
+
+    def _start_generated(self, chosen):
+        """Run the ticked handles through the same checker, grouped per handle."""
+        if self.name_running:
+            self.status_lbl.configure(text="Stop the running search first")
+            return
+        self._build_name_rows()
+        self.name_stop.clear()
+        self.name_running = True
+        self.search_btn.configure(state="disabled")
+        self.stop_btn.configure(state="normal")
+        self.bar.set(0)
+        self.status_lbl.configure(text="Checking %d generated usernames..." % len(chosen))
+        threading.Thread(target=self._generated_worker, args=(chosen,), daemon=True).start()
+
+    def _generated_worker(self, chosen):
+        self.name_q.put(("cand_plan", chosen))
+        sites = dict(self.sites.items())
+        threads = int(self.threads.get())
+        proxy = self.proxy.strip() or None
+        for index, candidate in enumerate(chosen, start=1):
+            if self.name_stop.is_set():
+                break
+            self.name_q.put(("cand_start", (candidate, index, len(chosen))))
+
+            def found(site, url, uname):
+                self.name_q.put(("cand_found", (site, url, uname)))
+
+            def progress(done, total, i=index):
+                self.name_q.put(("cand_progress", (i, len(chosen), done, total)))
+
+            summary = name_check_candidate(
+                candidate, sites, stop_event=self.name_stop, threads=threads, proxy=proxy,
+                on_found=found, on_progress=progress)
+            self.name_q.put(("cand_summary", summary))
+        self.name_q.put(("stopped" if self.name_stop.is_set() else "done", None))
+
+    # =====================================================================
+    # REPORT  |  one HTML file for the whole run, Arabic RTL
+    # =====================================================================
+    def export_report(self):
+        path = filedialog.asksaveasfilename(
+            defaultextension=".html", initialfile="zeroxslam-report.html",
+            filetypes=[("HTML", "*.html")])
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(self._report_html())
+            self.status_lbl.configure(text="Report saved  |  %s" % path)
+        except Exception as e:
+            messagebox.showerror(APP_NAME, "Could not save the report:\n%s" % e)
+
+    def _tool_text(self):
+        try:
+            return self.tool_panel.out.get("1.0", "end").strip()
+        except Exception:
+            return ""
+
+    def _report_html(self):
+        """Every tab's result in one RTL page: what was checked, what came back, when."""
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        esc = html.escape
+
+        def table(rows, head):
+            if not rows:
+                return '<p class="none">لا يوجد شيء في هذا القسم.</p>'
+            out = ['<table><tr>' + "".join("<th>%s</th>" % esc(h) for h in head) + "</tr>"]
+            for row in rows:
+                out.append("<tr>" + "".join("<td>%s</td>" % esc(str(c)) for c in row) + "</tr>")
+            out.append("</table>")
+            return "".join(out)
+
+        user_rows = [(k, v.get("status", ""), v.get("url", ""))
+                     for k, v in sorted(self.results.items())]
+        name_rows = [(r.get("platform", ""), r.get("name", ""), r.get("handle", ""),
+                      r.get("url", ""), r.get("check", "")) for r in self.name_results]
+        site_rows = [(r.get("site", ""), r.get("username", ""), r.get("url", ""))
+                     for r in self.name_site_results]
+        tool_text = self._tool_text()
+        unknown = getattr(self, "unknown_n", 0)
+
+        parts = [
+            "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">",
+            "<title>تقرير zeroxslam OSINT</title><style>",
+            "body{background:#0c0e14;color:#e6e9f0;font-family:'Segoe UI',Tahoma,Arial,sans-serif;",
+            "margin:0;padding:28px 32px;line-height:1.7}h1{font-size:26px;margin:0 0 4px}",
+            "h2{font-size:19px;margin:26px 0 8px;color:#4a9bff;border-bottom:1px solid #232838;padding-bottom:6px}",
+            ".meta{color:#9aa3b5;font-size:14px}table{width:100%;border-collapse:collapse;font-size:14px}",
+            "th,td{text-align:right;padding:7px 10px;border-bottom:1px solid #1b2030;vertical-align:top}",
+            "th{color:#9aa3b5;font-weight:600}td{color:#e6e9f0;direction:ltr;text-align:right}",
+            ".none{color:#9aa3b5;font-size:14px}pre{background:#12151f;border:1px solid #232838;",
+            "border-radius:8px;padding:12px;white-space:pre-wrap;direction:ltr;text-align:left;font-size:13px}",
+            "</style></head><body>",
+            "<h1>تقرير zeroxslam OSINT</h1>",
+            '<div class="meta">التاريخ: %s &nbsp;|&nbsp; عدد المواقع: %d &nbsp;|&nbsp; '
+            'مواقع غير متحقق منها: %d</div>' % (esc(now), SITE_COUNT,
+                                                 len(getattr(self, "unverified", ()))),
+            "<h2>بحث اليوزر</h2>",
+            '<div class="meta">اليوزر: %s &nbsp;|&nbsp; النتائج: %d &nbsp;|&nbsp; '
+            'غير معروف: %d</div>' % (esc(self.username or "-"), len(user_rows), unknown),
+            table(user_rows, ["الموقع", "الحالة", "الرابط"]),
+            "<h2>بحث الاسم</h2>",
+            table(name_rows, ["المنصة", "الاسم", "اليوزر", "الرابط", "الفحص"]),
+            table(site_rows, ["الموقع", "اليوزر", "الرابط"]),
+            "<h2>جيت هاب</h2>",
+        ]
+        gh = ""
+        try:
+            gh = self.gh_out.get("1.0", "end").strip()
+        except Exception:
+            pass
+        parts.append("<pre>%s</pre>" % esc(gh) if gh else '<p class="none">لا يوجد بحث جيت هاب.</p>')
+        link_res = getattr(self, "link_result", None)
+        if link_res:
+            c = link_res.get("counts", {})
+            parts.append("<h2>فحص اللينكات</h2>")
+            parts.append('<div class="meta">%d لينك &nbsp;|&nbsp; شغال %d &nbsp;|&nbsp; '
+                         '404 %d &nbsp;|&nbsp; محجوب %d &nbsp;|&nbsp; غير ذلك %d</div>'
+                         % (link_res.get("checked", 0), c.get("works", 0), c.get("gone", 0),
+                            c.get("blocked", 0), c.get("other", 0)))
+            parts.append(table([(r["url"], r["state"], r["http"], r["note"])
+                                for r in link_res.get("rows", [])],
+                               ["الرابط", "الحالة", "HTTP", "ملاحظة"]))
+        parts.append("<h2>تاب الأدوات (IP / دومين / إيميل / تليفون)</h2>")
+        parts.append("<pre>%s</pre>" % esc(tool_text) if tool_text
+                     else '<p class="none">لا يوجد نتيجة من تاب الأدوات.</p>')
+        parts.append("</body></html>")
+        return "\n".join(parts)
+
+    # =====================================================================
+    # RECURSIVE  |  the links inside a found page, checked one level deeper
+    # ---------------------------------------------------------------------
+    # A found profile often links to the same person elsewhere. Those links
+    # are read off the page, the handle is taken from the link, and the same
+    # checker runs it on that site. One level only, a hard cap on how many
+    # handles are tried, and a handle that was already checked is skipped, so
+    # it cannot loop.
+    # =====================================================================
+    REC_DEPTH = 2
+    REC_MAX_SEEDS = 8
+    REC_MAX_JOBS = 30
+
+    def _recursive_begin(self):
+        seeds = [v.get("url", "") for v in self.results.values()
+                 if v.get("status") == "found" and v.get("url")]
+        seeds = [u for u in dict.fromkeys(seeds) if u][:self.REC_MAX_SEEDS]
+        if not seeds:
+            self.status_lbl.configure(text="Depth 2: nothing found to read")
+            return
+        self.status_lbl.configure(text="Depth 2: reading %d found page(s)..." % len(seeds))
+        threading.Thread(target=self._recursive_worker, args=(seeds,), daemon=True).start()
+
+    def _recursive_worker(self, seeds):
+        # every host in data.json, so a link can be tied back to a site
+        hosts = {}
+        for name, info in self.sites.items():
+            if not isinstance(info, dict):
+                continue
+            main = str(info.get("urlMain") or info.get("url") or "")
+            host = urllib.parse.urlsplit(main).netloc.lower()
+            if host.startswith("www."):
+                host = host[4:]
+            if host:
+                hosts.setdefault(host, name)
+        proxy = self.proxy.strip() or None
+        seen = {(n.lower(), str(self.username).lower()) for n in self.sites}
+        jobs = []
+        for url in seeds:
+            if self.stop_evt.is_set():
+                break
+            try:
+                page = requests.get(url, headers={"User-Agent": "Mozilla/5.0"},
+                                    timeout=10).text[:400000]
+            except Exception:
+                continue
+            for m in re.finditer(r'https?://([^/"\'\s<>]+)(/[^\s"\'<>]*)', page):
+                host = m.group(1).lower()
+                if host.startswith("www."):
+                    host = host[4:]
+                site = hosts.get(host)
+                if not site:
+                    continue
+                handle = m.group(2).strip("/").split("/")[0].split("?")[0].split("#")[0]
+                if not re.fullmatch(r"[A-Za-z0-9._-]{3,30}", handle or ""):
+                    continue
+                key = (site.lower(), handle.lower())
+                if key in seen:
+                    continue
+                seen.add(key)
+                jobs.append((site, handle))
+                if len(jobs) >= self.REC_MAX_JOBS:
+                    break
+            if len(jobs) >= self.REC_MAX_JOBS:
+                break
+        self.q.put(("recursive_info", len(jobs)))
+        for index, (site, handle) in enumerate(jobs, start=1):
+            if self.stop_evt.is_set():
+                break
+            self.q.put(("recursive_progress", (index, len(jobs))))
+            try:
+                res = check_site(site, self.sites[site], handle, proxy=proxy)
+            except Exception:
+                continue
+            self.q.put(("recursive", (site, handle, res)))
+
+    def _on_recursive(self, data):
+        site, handle, res = data
+        if res[2] != "found":
+            return
+        key = "%s [%s] depth 2" % (site, handle)
+        if key in self.results:
+            return
+        self.results[key] = {"status": "found", "url": res[1]}
+        w = self._make_row(self.other_box, "%s   @%s   (depth 2)" % (site, handle), self.other_icon)
+        self._set_row(w, "found", res[1])
+        self.other_rows.append(w)
+        self.other_hdr.configure(text="OTHER PLATFORMS  |  %d found" % len(self.other_rows))
+
+    # =====================================================================
+    # LINK CHECK  |  open every URL the run produced and record what came back
+    # ---------------------------------------------------------------------
+    # A row saying "found" is the checker's opinion. This step opens the page
+    # itself: 200 with a page counts as working, a 404 counts as gone, and a
+    # 403, a captcha or a login wall counts as blocked, never as working.
+    # =====================================================================
+    def _found_urls(self):
+        urls = [v.get("url", "") for v in self.results.values()
+                if v.get("status") == "found" and v.get("url")]
+        urls += [r.get("url", "") for r in self.name_site_results if r.get("url")]
+        return [u for u in dict.fromkeys(urls) if u]
+
+    def verify_links(self):
+        urls = self._found_urls()
+        if not urls:
+            self.status_lbl.configure(text="No links to check yet  |  run a search first")
+            return
+        self.status_lbl.configure(text="Opening %d link(s)..." % len(urls))
+        threading.Thread(target=self._links_worker, args=(urls,), daemon=True).start()
+
+    def _links_worker(self, urls):
+        try:
+            import link_check
+        except Exception as e:
+            self.q.put(("links", ("link_check.py is not next to app.py (%s)" % e, None)))
+            return
+        try:
+            res = link_check.check_links(urls, threads=int(self.threads.get()))
+            self.q.put(("links", (link_check.format_report(res), res)))
+        except Exception as e:
+            self.q.put(("links", ("link check failed: %s: %s" % (type(e).__name__, e), None)))
+
+    def _on_links(self, data):
+        text, res = data if isinstance(data, tuple) else (str(data), None)
+        self.link_result = res
+        if res:
+            c = res.get("counts", {})
+            self.status_lbl.configure(
+                text="Links: %d checked  |  works %d  |  404 %d  |  blocked %d  |  other %d"
+                     % (res.get("checked", 0), c.get("works", 0), c.get("gone", 0),
+                        c.get("blocked", 0), c.get("other", 0)))
+        else:
+            self.status_lbl.configure(text="Link check did not run")
+        win = ctk.CTkToplevel(self)
+        win.title("Link check")
+        win.geometry("820x520")
+        win.configure(fg_color=BG)
+        win.transient(self)
+        ctk.CTkLabel(win, text="Every link opened for real", text_color=TEXT, fg_color=BG,
+                     font=ctk_font(18, "bold")).pack(anchor="w", padx=16, pady=(12, 4))
+        out = ctk.CTkTextbox(win, fg_color=CARD, text_color=TEXT, border_width=1,
+                             border_color=BORDER, font=mono_font(13), wrap="none")
+        out.pack(fill="both", expand=True, padx=16, pady=(0, 12))
+        insert_rtl(out, text or "")
+        win.after(120, win.lift)
+
+    # =====================================================================
+    # AI SUMMARY  |  Gemini, and a clean answer when there is no key
+    # =====================================================================
+    def ai_summary(self):
+        if not self.results and not self.name_results:
+            self.status_lbl.configure(text="Run a search first")
+            return
+        key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+        if not key:
+            self.status_lbl.configure(text="No GEMINI_API_KEY  |  the summary is off, everything else works")
+            messagebox.showinfo(
+                APP_NAME,
+                "The AI summary needs a Gemini key in the environment variable "
+                "GEMINI_API_KEY.\n\nNothing else depends on it: the search, the rows and "
+                "the report work without it.")
+            return
+        self.status_lbl.configure(text="Asking Gemini for a summary...")
+        threading.Thread(target=self._summary_worker, args=(key,), daemon=True).start()
+
+    def _summary_lines(self):
+        lines = ["username: %s" % (self.username or "-"),
+                 "sites checked: %d" % SITE_COUNT]
+        for k, v in sorted(self.results.items()):
+            lines.append("%s\t%s\t%s" % (k, v.get("status", ""), v.get("url", "")))
+        for row in self.name_results:
+            lines.append("%s\t%s\t%s" % (row.get("platform", ""), row.get("handle", ""),
+                                           row.get("url", "")))
+        for row in self.name_site_results:
+            lines.append("%s\t%s\t%s" % (row.get("site", ""), row.get("username", ""),
+                                           row.get("url", "")))
+        return "\n".join(lines)
+
+    def _summary_worker(self, key):
+        prompt = ("أنت محلل OSINT. لخص نتيجة البحث دي في 5 سطور عربي مصري بسيط: "
+                  "أهم الحسابات اللي اتلقت، وإيه اللي مش متأكد منه، وخطوة واحدة يقترحها. "
+                  "ماتخترعش أي حساب مش موجود في البيانات.\n\n" + self._summary_lines())
+        body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
+        url = ("https://generativelanguage.googleapis.com/v1beta/models/"
+               "gemini-2.0-flash:generateContent?key=" + urllib.parse.quote(key))
+        text, error = "", ""
+        try:
+            req = urllib.request.Request(url, data=body,
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=45) as r:
+                data = json.loads(r.read().decode("utf-8"))
+            text = (data["candidates"][0]["content"]["parts"][0]["text"] or "").strip()
+        except urllib.error.HTTPError as e:
+            error = "Gemini said %d: %s" % (e.code, e.reason)
+        except Exception as e:
+            error = "Could not reach Gemini: %s: %s" % (type(e).__name__, e)
+        self.q.put(("summary", (text, error)))
+
+    def _on_summary(self, data):
+        text, error = data
+        self.status_lbl.configure(text="Summary ready" if text else (error or "No summary"))
+        win = ctk.CTkToplevel(self)
+        win.title("AI summary")
+        win.geometry("720x420")
+        win.configure(fg_color=BG)
+        win.transient(self)
+        ctk.CTkLabel(win, text="AI summary  |  Gemini", text_color=TEXT, fg_color=BG,
+                     font=ctk_font(18, "bold")).pack(anchor="w", padx=16, pady=(12, 4))
+        out = ctk.CTkTextbox(win, fg_color=CARD, text_color=TEXT, border_width=1,
+                             border_color=BORDER, font=mono_font(14), wrap="word")
+        out.pack(fill="both", expand=True, padx=16, pady=(0, 12))
+        insert_rtl(out, text or error or "")
+        win.after(120, win.lift)
+
     def _set_mode(self, value):
         mode = "username"
         for key, label in MODE_LABELS.items():
@@ -3854,11 +4568,16 @@ class App(ctk.CTk):
                 break
         if mode == self.mode:
             return
+        stopped_note = False
         if self.running or self.name_running:
-            if getattr(self, "mode_switch", None) is not None:
-                self.mode_switch.set(MODE_LABELS.get(self.mode, "Username lookup"))
-            self.status_lbl.configure(text="Stop the running search first")
-            return
+            # A tab always switches. If a scan is still going it is stopped
+            # where it stands and what it already found stays on its own tab,
+            # so no tab can ever look frozen.
+            self.stop_evt.set()
+            self.name_stop.set()
+            self.running = False
+            self.name_running = False
+            stopped_note = True
         self.mode = mode
         if getattr(self, "mode_switch", None) is not None:
             self.mode_switch.set(MODE_LABELS.get(mode, "Username lookup"))
@@ -3867,24 +4586,30 @@ class App(ctk.CTk):
         if mode in tool_tabs.MODES:
             self.opts.pack_forget()
             self.name_opts.pack_forget()
+            self.tool_opts.pack(fill="x", padx=16, pady=(0, 14))
             self.scroll.pack_forget()
             self.name_scroll.pack_forget()
             self.subtitle.configure(text=tool_tabs.MODE_STATUS[mode])
             self.entry.configure(placeholder_text=tool_tabs.MODE_HINT[mode])
             self.tool_panel.out.delete("1.0", "end")
             self.tool_panel.pack(fill="both", expand=True)
-            self.status_lbl.configure(text="Ready  |  Enter to check")
+            self.status_lbl.configure(
+                text=("Scan stopped when you switched tabs  |  " if stopped_note else "")
+                     + "Ready  |  Enter to check")
             return
         self.tool_panel.pack_forget()
+        self.tool_opts.pack_forget()
         if mode == "name":
             self.subtitle.configure(
-                text="Name search  |  the same name as usernames on 481 sites")
+                text="Name search  |  the same name as usernames on %d sites" % SITE_COUNT)
             self.entry.configure(placeholder_text="Enter a display name")
             self.opts.pack_forget()
             self.name_opts.pack(fill="x", padx=16, pady=(0, 8))
             self.scroll.pack_forget()
             self.name_scroll.pack(fill="both", expand=True)
-            self.status_lbl.configure(text="Ready  |  Enter to search  |  Esc stop")
+            self.status_lbl.configure(
+                text=("Scan stopped when you switched tabs  |  " if stopped_note else "")
+                     + "Ready  |  Enter to search  |  Esc stop")
         else:
             self.subtitle.configure(
                 text=f"Username lookup  |  {len(self.sites)} platforms")
@@ -3893,7 +4618,9 @@ class App(ctk.CTk):
             self.opts.pack(fill="x", padx=16, pady=(0, 14))
             self.name_scroll.pack_forget()
             self.scroll.pack(fill="both", expand=True)
-            self.status_lbl.configure(text="Ready  |  Ctrl+E export  |  Ctrl+H history  |  Esc stop")
+            self.status_lbl.configure(
+                text=("Scan stopped when you switched tabs  |  " if stopped_note else "")
+                     + "Ready  |  Ctrl+E export  |  Ctrl+H history  |  Esc stop")
 
     # ---- rows
     def _build_name_rows(self):
@@ -3910,7 +4637,7 @@ class App(ctk.CTk):
         self.name_ignored = []
         self._build_name_site_rows()
         for key, pinned in NAME_ORDER:
-            w = self._make_row(self.name_box, pinned, self.icons[pinned])
+            w = self._make_row(self.name_box, pinned, self.icons.get(pinned, self.other_icon))
             self._set_row(w, "waiting")
             w["last"] = w["frame"]
             self.name_platform_rows[key] = w
@@ -4027,6 +4754,7 @@ class App(ctk.CTk):
         global NAME_PROXY
         NAME_PROXY = (self.proxy or "").strip() or None      # Settings -> proxy
         self._build_name_rows()
+        self._github_name_begin(name)
         self.name_stop.clear()
         self.name_running = True
         self.search_btn.configure(state="disabled")
@@ -4082,7 +4810,7 @@ class App(ctk.CTk):
             else:
                 self.name_q.put(("blocked", (platform, detail, stats)))
 
-        # merged pass: the display name, run as usernames on the 481 sites
+        # merged pass: the display name, run as usernames on every site
         if self.name_stop.is_set():
             self.name_q.put(("stopped", None))
             return
@@ -4102,6 +4830,9 @@ class App(ctk.CTk):
     def _on_name_event(self, kind, data):
         if kind.startswith("cand_"):
             self._on_cand_event(kind, data)
+            return
+        if kind == "github_name":
+            self._on_github_name(data)
             return
         if kind == "searching":
             platform, index, total = data
@@ -4218,7 +4949,7 @@ class App(ctk.CTk):
         if checked:
             parts.append("%d handles checked" % checked)
         if self.name_site_results:
-            parts.append(f"{len(self.name_site_results)} on the 481 sites")
+            parts.append("%d on the %d sites" % (len(self.name_site_results), SITE_COUNT))
         if self.name_cand_stats:
             parts.append("%d usernames" % len(self.name_cand_stats))
         if getattr(self, "name_cand_errors", 0):
@@ -4240,11 +4971,12 @@ class App(ctk.CTk):
         for row in self.name_results:
             lines.append("\t".join([dict(NAME_ORDER).get(row["platform"], row["platform"]),
                                     row["name"], row["handle"], row["url"], row["check"],
-                                    ("%s + 481 sites" % row.get("engine", "")) if row.get("source") == "both"
+                                    ("%s + %d sites" % (row.get("engine", ""), SITE_COUNT))
+                                    if row.get("source") == "both"
                                     else row.get("engine", "")]))
         for row in self.name_site_results:
             lines.append("\t".join([row["site"], "", row["username"], row["url"],
-                                    "found by the 481-site check", row["source"]]))
+                                    "found by the %d-site check" % SITE_COUNT, row["source"]]))
         for platform, stats in getattr(self, "name_platform_stats", {}).items():
             counts = self._name_counts_text(stats)
             if counts:
@@ -4280,13 +5012,13 @@ class App(ctk.CTk):
         self.status_lbl.configure(text=f"Saved to {path}")
 
     # =====================================================================
-    # MERGED PASS  |  the same display name, run as usernames on the 481 sites
+    # MERGED PASS  |  the same display name, run as usernames on every site
     # Runs after the Bing pass, on the worker thread, and reports through the
     # same name_q queue so the window never blocks and Stop / Esc still work.
     # =====================================================================
 
     def _name_badge(self, w, text, color=MUTED):
-        """A small source tag under the link: Bing search, 481 sites, or both."""
+        """A small source tag under the link: Bing search, the site list, or both."""
         mid = w["frame"].grid_slaves(row=0, column=1)
         if not mid:
             return
@@ -4331,8 +5063,7 @@ class App(ctk.CTk):
             self.name_q.put(("cand_none", None))
             return
         self.name_q.put(("cand_plan", candidates))
-        sites = {n: i for n, i in self.sites.items()
-                 if self.adult.get() or not i.get("isNSFW")}
+        sites = dict(self.sites.items())
         threads = int(self.threads.get())
         proxy = self.proxy.strip() or None
         for index, candidate in enumerate(candidates, start=1):
@@ -4366,7 +5097,8 @@ class App(ctk.CTk):
         if kind == "cand_plan":
             self.name_cand_plan = list(data)
             self.name_site_hdr.configure(
-                text="USERNAME CHECK  |  %d username(s) on the 481 sites" % len(data))
+                text="USERNAME CHECK  |  %d username(s) on the %d sites"
+                     % (len(data), SITE_COUNT))
             self._name_site_info_text()
         elif kind == "cand_none":
             self.name_cand_none = True
@@ -4381,7 +5113,8 @@ class App(ctk.CTk):
         elif kind == "cand_progress":
             index, total, done, sites = data
             self.status_lbl.configure(
-                text="481-site check: %d/%d usernames  |  %d / %d sites" % (index, total, done, sites))
+                text="%d-site check: %d/%d usernames  |  %d / %d sites"
+                     % (SITE_COUNT, index, total, done, sites))
             self.bar.set(((index - 1) + done / max(sites, 1)) / max(total, 1))
         elif kind == "cand_found":
             site, url, username = data
@@ -4895,14 +5628,15 @@ class App(ctk.CTk):
                     w = self.name_handle_rows.get((bing_key, row["handle"]))
                     if w is not None and "source_lbl" in w:
                         w["source_lbl"].configure(
-                            text="%s + 481 sites" % row.get("engine", "search"), fg=GREEN)
+                            text="%s + %d sites" % (row.get("engine", "search"), SITE_COUNT),
+                            fg=GREEN)
                     return
         w = self._make_row(self.name_site_box, "%s   @%s" % (site, username), self.web_icon)
         self._set_row(w, "found", url)
-        self._name_badge(w, "481 sites  |  found as @%s" % username)
+        self._name_badge(w, "%d sites  |  found as @%s" % (SITE_COUNT, username))
         self.name_site_rows.append(w)
         self.name_site_results.append({"site": site, "username": username, "url": url,
-                                       "source": "481 sites"})
+                                       "source": "%d sites" % SITE_COUNT})
 
 if __name__ == "__main__":
     App().mainloop()
