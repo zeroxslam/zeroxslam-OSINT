@@ -135,7 +135,7 @@ export async function search(imagePath, opts = {}) {
   const meta = imageMeta(imagePath);
   const face = opts.face === false ? { found: false, skipped: true } : faceCrop(imagePath);
   const engineImage = face.found && face.crop ? face.crop : imagePath;
-  const browser = await launchBrowser({ headless: opts.headless ?? false });
+  const browser = await launchBrowser({ headless: opts.headless });
   const results = [];
   try {
     const jobs = wanted.map((name, i) => {

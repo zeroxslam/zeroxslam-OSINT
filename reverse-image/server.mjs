@@ -130,11 +130,11 @@ const server = http.createServer(async (req, res) => {
       const only = url.searchParams.get('engines');
       const result = await search(tmp, {
         engines: only ? only.split(',') : undefined,
-        headless: process.env.HEADLESS === '1' ? true : process.env.HEADLESS === '0' ? false : !process.env.DISPLAY,
       });
 
       if (wantResolve && result.merged.length) {
-        const browser = await launchBrowser({ headless: process.env.HEADLESS === '1' ? true : process.env.HEADLESS === '0' ? false : !process.env.DISPLAY });
+        // headless unless ZX_OSINT_SHOW_BROWSER=1 / HEADLESS=0 asks for a window
+        const browser = await launchBrowser();
         try {
           const info = await resolveOwners(browser, result.merged, {
             limit: Number(url.searchParams.get('owners') || 8),
