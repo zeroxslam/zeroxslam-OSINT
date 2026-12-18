@@ -3064,8 +3064,15 @@ class ReverseImageServer:
                 self.message = ("مكتبات أداة الصور مش متثبتة. افتح الطرفية في مجلد reverse-image "
                                 "واعمل npm install، وبعدها شغّل التطبيق تاني.")
                 return
+            # the engines run in a headless browser: no Chrome window may open
+            # beside the app. ZX_OSINT_SHOW_BROWSER=1 is the only way back in,
+            # for watching a stubborn engine by hand.
+            env = dict(os.environ)
+            if not (env.get("ZX_OSINT_SHOW_BROWSER") or "").strip():
+                env["HEADLESS"] = "1"
+                env.pop("ZX_OSINT_SHOW_BROWSER", None)
             self.proc = subprocess.Popen(
-                [node, "server.mjs"], cwd=str(self.folder),
+                [node, "server.mjs"], cwd=str(self.folder), env=env,
                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL, start_new_session=True)
             deadline = time.time() + 20
