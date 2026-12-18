@@ -459,7 +459,8 @@ NAME_REQUEST_TIMEOUT = 25
 NAME_VERIFY_TIMEOUT = 12
 NAME_LIMIT_DEFAULT = 15          # accounts per platform
 NAME_MAX_LIMIT = 50
-NAME_PLATFORM_QUERY_BUDGET = 36  # engine queries per platform: every spelling and shape
+NAME_PLATFORM_QUERY_BUDGET = 63  # engine queries per platform: every spelling and shape
+                                 # (the run his own recording shows made 63 per platform)
 NAME_PAGES_PER_SHAPE = 3         # page 1, plus two more on the three best shapes
 NAME_DIRECT_MAX = 8              # handles read one by one on the platform's own page
 
@@ -1110,7 +1111,12 @@ def name_check_candidate(candidate, sites, stop_event=None, threads=DEFAULT_THRE
 # which source ignored it.
 # =====================================================================
 
-NAME_SOURCES = ("serper", "duckduckgo", "yahoo", "brave", "mojeek", "bing", "yandex", "startpage")
+# The sources that honour site: are asked first: a site: query is what turns a
+# name into a profile URL. Serper answers with plain words only (its free plan
+# refuses site: and quoted phrases), so it goes last and gets what is left
+# instead of spending the budget before the others are asked.
+NAME_SOURCES = ("duckduckgo", "yahoo", "bing", "brave", "mojeek", "yandex",
+                "startpage", "serper")
 NAME_SOURCE_LABEL = {"serper": "Serper (Google)", "duckduckgo": "DuckDuckGo", "yahoo": "Yahoo",
                      "brave": "Brave", "mojeek": "Mojeek", "bing": "Bing",
                      "yandex": "Yandex", "startpage": "Startpage"}
@@ -2919,12 +2925,17 @@ def name_dedupe_key(platform, row):
     return handle
 
 
-def name_rows_for_platform(platform, items, limit, name="", rejected=None):
+def name_rows_for_platform(platform, items, limit, name="", rejected=None,
+                           candidates=None):
     """Pick the results that really are profile pages on this platform.
 
     A result that sits on the platform but does not carry the searched name is
     not reported; when `rejected` is a list it is collected there, so the
     caller can say how many pages were looked at and thrown out.
+
+    A result that is not a profile page at all but names a handle is not a row:
+    no profile URL was seen for it. It goes to `candidates` with the page that
+    named it, so the handle can be shown as unconfirmed without inventing a URL.
     """
     cfg = NAME_PLATFORMS[platform]
     found, seen = [], set()
@@ -2936,7 +2947,24 @@ def name_rows_for_platform(platform, items, limit, name="", rejected=None):
         if not handle:
             # A row may only come from a profile URL that was actually seen.
             # Building one out of the title or the snippet reports an account
-            # nobody showed us, so the result is dropped instead of invented.
+            # nobody showed us, so the result never becomes a row. The handle it
+            # names is still worth showing: it goes to `candidates` with the
+            # page that named it, and with no profile URL of its own.
+            if candidates is not None:
+                title = item.get("title", "") or ""
+                snippet = item.get("snippet", "") or ""
+                named = name_handle_from_text(title) or name_handle_from_text(snippet)
+                # a bare number is a year or a date the title happened to carry,
+                # never a handle: a handle has a letter in it
+                if named and len(named) >= 3 and re.search(r"[A-Za-z]", named) \
+                        and name_carries_query(name, title, snippet, named):
+                    candidates.append({
+                        "platform": platform,
+                        "handle": named,
+                        "name": name_display_from_title(title, named),
+                        "source_url": url,
+                        "source_title": title.strip(),
+                    })
             if rejected is not None:
                 rejected.append({"platform": platform, "url": url})
             continue
@@ -3129,8 +3157,11 @@ class App(ctk.CTk):
         self.name_ignored = []
         self.name_site_results = []
         self.name_site_rows = []
-        self.name_cand_seen = set()
         self.name_cand_stats = []
+        self.name_candidates = []
+        self.name_cand_rows = []
+        self.name_cand_box = None
+        self.name_cand_seen = set()
 
         lower = {n.lower(): n for n in self.sites}
         self.site_to_pinned = {}   # data.json site name -> pinned key
@@ -4919,6 +4950,20 @@ class App(ctk.CTk):
         self.name_platform_rows = {}
         self.name_handle_rows = {}
         self.name_results = []
+        self.name_candidates = []
+        self.name_cand_seen = set()
+        for w in list(self.name_cand_rows):
+            try:
+                w["frame"].destroy()
+            except Exception:
+                pass
+        self.name_cand_rows = []
+        if self.name_cand_box is not None:
+            try:
+                self.name_cand_box.destroy()
+            except Exception:
+                pass
+            self.name_cand_box = None
         self.name_platform_stats = {}
         self.name_notes = {}
         self.name_ignored = []
@@ -5028,6 +5073,49 @@ class App(ctk.CTk):
         self.name_handle_rows[(key, account["handle"])] = w
         account["source"] = "platform"
         self.name_results.append(account)
+
+    def _name_add_candidates(self, key, cands):
+        """Handles an engine named but never showed a profile page for.
+
+        These are not accounts and they are never given a profile URL: each row
+        shows the handle, the page that named it, and says it is unconfirmed.
+        """
+        if not cands:
+            return
+        if self.name_cand_box is None:
+            self.name_cand_box = ctk.CTkFrame(self.name_box, fg_color=BG)
+            self.name_cand_box.pack(fill="x", pady=(10, 2))
+            ctk.CTkLabel(self.name_cand_box,
+                         text="CANDIDATES  |  named by an engine, no profile page seen",
+                         text_color=AMBER, font=ctk_font(12, "bold"),
+                         anchor="w").pack(anchor="w", padx=2, pady=(0, 2))
+        pinned = dict(NAME_ORDER).get(key, key)
+        added = 0
+        for cand in cands:
+            handle = cand["handle"]
+            dedupe = (key, handle.lower())
+            if dedupe in self.name_cand_seen or (key, handle) in self.name_handle_rows:
+                continue
+            self.name_cand_seen.add(dedupe)
+            w = self._make_row(self.name_cand_box,
+                               "%s   @%s" % (cand.get("name") or handle, handle),
+                               self.icons.get(pinned, self.other_icon))
+            w["status"].configure(text="Unconfirmed", fg=AMBER)
+            w["url"] = cand.get("source_url") or ""
+            domain = urllib.parse.urlsplit(w["url"]).netloc
+            w["link"].configure(text="named on %s" % (domain or "an engine page"))
+            w["open"].configure(text="Source")
+            w["copy"].pack_forget()
+            self._name_badge(w, "the engines named @%s on that page; no profile page was read"
+                             % handle, AMBER)
+            self.name_cand_rows.append(w)
+            self.name_candidates.append(cand)
+            added += 1
+        if added:
+            note = self.name_notes.get(key) or ""
+            self.name_notes[key] = (note + "  ||  " if note else "") + \
+                "%d unconfirmed candidate(s) named by an engine" % len(
+                    [c for c in self.name_candidates if c["platform"] == key])
 
     # ---- run
     def start_name(self):
@@ -5139,6 +5227,9 @@ class App(ctk.CTk):
             self._name_state(platform, "Found %d" % len(rows), GREEN,
                              "via %s  |  %s" % (source, self._name_stage_short(stats)))
             self.name_notes[platform] = self._name_stage_text(stats)
+        elif kind == "candidates":
+            platform, cands = data
+            self._name_add_candidates(platform, cands)
         elif kind == "check":
             platform, handle, text = data
             word, color = self._name_check_word(text)
@@ -5264,6 +5355,15 @@ class App(ctk.CTk):
         for row in self.name_site_results:
             lines.append("\t".join([row["site"], "", row["username"], row["url"],
                                     "found by the %d-site check" % SITE_COUNT, row["source"]]))
+        if self.name_candidates:
+            lines.append("")
+            lines.append("CANDIDATES\tACCOUNT NAME\tUSERNAME\tPAGE THAT NAMED IT\tCHECK\tWHAT THE PAGE SAID")
+            for cand in self.name_candidates:
+                lines.append("\t".join([dict(NAME_ORDER).get(cand["platform"], cand["platform"]),
+                                        cand.get("name") or "", cand["handle"],
+                                        cand.get("source_url", ""),
+                                        "unconfirmed: no profile page seen",
+                                        (cand.get("source_title") or "")[:140]]))
         for platform, stats in getattr(self, "name_platform_stats", {}).items():
             counts = self._name_counts_text(stats)
             if counts:
@@ -5278,7 +5378,8 @@ class App(ctk.CTk):
         return "\n".join(lines)
 
     def export_name(self):
-        if not self.name_results and not self.name_notes and not self.name_site_results:
+        if not self.name_results and not self.name_notes and not self.name_site_results \
+                and not self.name_candidates:
             messagebox.showinfo(APP_NAME, "Nothing to export yet.")
             return
         name = self.entry.get().strip() or "name_search"
@@ -5598,8 +5699,10 @@ class App(ctk.CTk):
                             stats["ok"].append(label)
 
                         rejected = []
+                        cands = []
                         for found in name_rows_for_platform(platform, items, limit, name,
-                                                            rejected=rejected):
+                                                            rejected=rejected,
+                                                            candidates=cands):
                             key = name_dedupe_key(platform, found)
                             handles_seen.add(key)
                             named_seen.add(key)
@@ -5611,6 +5714,18 @@ class App(ctk.CTk):
                                 break
                         for missed in rejected:
                             handles_seen.add(name_dedupe_key(platform, missed))
+                        # a handle already confirmed as a row is not a candidate,
+                        # and one page naming it twice is still one candidate
+                        fresh, cand_keys = [], set()
+                        for cand in cands:
+                            key = cand["handle"].lower()
+                            if key in seen or key in cand_keys:
+                                continue
+                            cand_keys.add(key)
+                            fresh.append(cand)
+                        if fresh:
+                            self.name_q.put(("candidates", (platform, fresh)))
+                        stats["candidates"] = stats.get("candidates", 0) + len(fresh)
                         stats["handles"] = len(handles_seen)
                         stats["matched"] = len(named_seen)
                         stats["name_missed"] = len(handles_seen - named_seen)
