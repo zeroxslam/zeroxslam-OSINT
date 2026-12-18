@@ -36,14 +36,22 @@ export async function openHasher(browser) {
       const px = ctx.getImageData(0, 0, 9, 8).data;
       const lum = (i) => px[i] * 0.299 + px[i + 1] * 0.587 + px[i + 2] * 0.114;
       let bits = '';
+      let sum = 0;
       for (let y = 0; y < 8; y++) {
         for (let x = 0; x < 8; x++) {
           const left = lum((y * 9 + x) * 4);
           const right = lum((y * 9 + x + 1) * 4);
           bits += left > right ? '1' : '0';
+          sum += left;
         }
       }
-      return bits;
+      // aHash: each pixel against the mean of the whole grid, a second opinion
+      const mean = sum / 64;
+      let abits = '';
+      for (let y = 0; y < 8; y++) {
+        for (let x = 0; x < 8; x++) abits += lum((y * 9 + x) * 4) > mean ? '1' : '0';
+      }
+      return { dhash: bits, ahash: abits, w: bmp.width, h: bmp.height };
     }, buffer.toString('base64'));
   return {
     hashBuffer: (buf) => hash(buf).catch(() => null),
@@ -58,10 +66,18 @@ export function hamming(a, b) {
   return d;
 }
 
-export function similarityFor(distance) {
+/**
+ * Strict on purpose: "same picture" needs the edge hash, the brightness hash
+ * AND the shape to agree. One hash alone happily calls two different photos of
+ * the same person the same picture.
+ */
+export function similarityFor(distance, aDistance, shape) {
   if (distance === null || distance === undefined) return null;
-  if (distance <= 5) return 'exact';
-  if (distance <= 14) return 'near';
+  const a = aDistance === null || aDistance === undefined ? 99 : aDistance;
+  const sameShape = shape === null || shape === undefined ? true : shape <= 0.05;
+  const closeShape = shape === null || shape === undefined ? true : shape <= 0.12;
+  if (distance <= 4 && a <= 6 && sameShape) return 'exact';
+  if (distance <= 12 && a <= 14 && closeShape) return 'near';
   return 'similar';
 }
 
@@ -127,8 +143,10 @@ export async function labelByPicture(browser, inputPath, matches, opts = {}) {
 
   const hasher = await openHasher(browser);
   try {
-    out.inputHash = await hasher.hashBuffer(inputBuf);
-    if (!out.inputHash) return out;
+    const inputH = await hasher.hashBuffer(inputBuf);
+    out.inputHash = inputH && inputH.dhash;
+    if (!inputH) return out;
+    const inputAspect = inputH.w && inputH.h ? inputH.w / inputH.h : null;
 
     const queue = matches.slice(0, limit);
     let cursor = 0;
@@ -147,14 +165,24 @@ export async function labelByPicture(browser, inputPath, matches, opts = {}) {
             continue;
           }
           const h = await hasher.hashBuffer(got.buf);
-          const d = hamming(out.inputHash, h);
+          if (!h) {
+            out.unreadable++;
+            continue;
+          }
+          const d = hamming(inputH.dhash, h.dhash);
+          const ad = hamming(inputH.ahash, h.ahash);
           if (d === null) {
             out.unreadable++;
             continue;
           }
+          // a different crop of the same picture keeps a similar shape; a
+          // different picture rarely does
+          const aspect = inputAspect && h.w && h.h ? Math.abs(inputAspect - h.w / h.h) / inputAspect : null;
           m.picture = pic;
           m.distance = d;
-          m.similarity = similarityFor(d);
+          m.aDistance = ad;
+          m.shape = aspect;
+          m.similarity = similarityFor(d, ad, aspect);
           m.similarityLabel = SIM_LABEL[m.similarity];
           out.labelled++;
           out[m.similarity]++;
