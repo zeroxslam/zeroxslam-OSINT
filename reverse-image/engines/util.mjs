@@ -30,22 +30,38 @@ export function findChrome() {
   );
 }
 
-// No window by default: the engines run in a headless browser so nothing pops
-// up or steals focus from whatever the person is doing. Set
-// ZX_OSINT_SHOW_BROWSER=1 (or HEADLESS=0) to watch it work when debugging.
-export function headlessByDefault() {
-  const show = String(process.env.ZX_OSINT_SHOW_BROWSER || '').toLowerCase();
-  if (['1', 'true', 'yes', 'on'].includes(show)) return false;
-  const legacy = String(process.env.HEADLESS || '').toLowerCase();
-  if (['0', 'false', 'no', 'off'].includes(legacy)) return false;
-  return true;
+// Headless, always. No environment variable and no code path opens a visible
+// window: a browser that can be seen can also steal focus, and this runs beside
+// the app on the person's own desktop.
+export const HEADLESS = true;
+
+let launchCounter = 0;
+
+/** Total RAM in MB, read from the kernel - no library needed. */
+export function totalRamMb() {
+  try {
+    const line = fs.readFileSync('/proc/meminfo', 'utf8').split('\n').find((l) => l.startsWith('MemTotal:'));
+    return line ? Math.round(Number(line.replace(/[^0-9]/g, '')) / 1024) : null;
+  } catch {
+    return null;
+  }
 }
 
-export async function launchBrowser({ headless = headlessByDefault(), profileDir } = {}) {
+/** True on a small machine, where one engine at a time is the only safe way. */
+export function isLowMemory() {
+  const mb = totalRamMb();
+  return mb !== null && mb < 4096;
+}
+
+
+export async function launchBrowser({ headless = HEADLESS, profileDir } = {}) {
+  // one profile directory per browser, so a browser can be found and killed by
+  // its own directory when it has to be taken down
+  launchCounter += 1;
   const userDataDir =
     profileDir ||
     process.env.PROFILE_DIR ||
-    path.join(os.tmpdir(), 'zx-osint-chrome', String(process.pid));
+    path.join(os.tmpdir(), 'zx-osint-chrome', `${process.pid}-${launchCounter}`);
   fs.mkdirSync(userDataDir, { recursive: true });
   // a crashed earlier run leaves a lock behind and Chrome refuses to start
   for (const f of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) {
@@ -53,14 +69,15 @@ export async function launchBrowser({ headless = headlessByDefault(), profileDir
       fs.rmSync(path.join(userDataDir, f), { force: true });
     } catch {}
   }
-  return puppeteer.launch({
+  const browserPromise = puppeteer.launch({
     executablePath: findChrome(),
-    headless: headless ? 'new' : false,
+    headless: HEADLESS ? 'new' : false,
     userDataDir,
     // Puppeteer's default CDP ceiling is 180s, which killed slow engines
     // (Yandex, Google Lens) mid-run with "Runtime.callFunctionOn timed out".
     protocolTimeout: 600000,
-    defaultViewport: { width: 1360, height: 940 },
+    // a small page keeps every renderer small: this has to run on 2 GB
+    defaultViewport: { width: 1024, height: 768 },
     args: [
       '--no-sandbox',
       '--disable-gpu',
@@ -69,9 +86,22 @@ export async function launchBrowser({ headless = headlessByDefault(), profileDir
       '--no-first-run',
       '--no-default-browser-check',
       '--lang=ar,en-US',
-      '--window-size=1360,940',
+      '--window-size=1024,768',
+      // memory: one renderer, a small heap, no extension or background work
+      '--renderer-process-limit=1',
+      '--js-flags=--max-old-space-size=256',
+      '--disable-extensions',
+      '--disable-background-networking',
+      '--disable-backgrounding-occluded-windows',
+      '--disable-renderer-backgrounding',
+      '--disable-features=Translate,MediaRouter,OptimizationHints',
+      '--mute-audio',
+      '--no-zygote',
     ],
   });
+  const browser = await browserPromise;
+  browser.zxProfileDir = userDataDir;
+  return browser;
 }
 
 export async function newPage(browser, timeout = 30000) {
