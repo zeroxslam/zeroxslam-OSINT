@@ -150,6 +150,10 @@ a.link:hover { text-decoration: underline; }
 .badge.claim { background: #fff4d6; color: #8a6100; }
 .badge.similar { background: #eef1f8; color: #4b5870; }
 .badge.copy { background: #e6fbf1; color: #0f7a52; }
+/* how close the result's own picture is to the one searched for */
+.badge.sim-exact { background: #d9f7e6; color: #0b6b47; }
+.badge.sim-near { background: #fff0cc; color: #7d5800; }
+.badge.sim-similar { background: #eef1f8; color: #4b5870; }
 
 .engs { display: flex; flex-wrap: wrap; gap: 4px; }
 .engs span { background: #eef3ff; color: var(--navy); border-radius: 6px; padding: 2px 6px; font-size: 11px; }

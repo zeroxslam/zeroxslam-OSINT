@@ -113,6 +113,7 @@ function render(data) {
 
   const s = data.summary;
   $('#s-total').textContent = s.matches;
+  $('#s-same').textContent = s.samePicture || 0;
   $('#s-exact').textContent = s.exact;
   $('#s-accounts').textContent = s.withAccount;
   $('#s-engines').textContent = s.enginesAnswered;
@@ -169,7 +170,8 @@ function paintRows() {
       <td><a class="link" href="${m.url}" target="_blank" rel="noreferrer">${m.title || m.domain}</a>
           ${m.size ? `<div class="muted">${m.size}</div>` : ''}</td>
       <td>${m.date || '—'}</td>
-      <td><span class="badge ${m.kind}">${KIND_LABEL[m.kind] || m.kind}</span></td>
+      <td><span class="badge ${m.kind}">${KIND_LABEL[m.kind] || m.kind}</span>
+          ${m.similarityLabel ? `<div><span class="badge sim-${m.similarity}">${m.similarityLabel}</span></div>` : ''}</td>
       <td><div class="engs">${m.engines.map((e) => `<span>${e}</span>`).join('')}</div></td>
     </tr>`
     )
