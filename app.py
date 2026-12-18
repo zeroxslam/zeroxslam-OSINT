@@ -3559,30 +3559,35 @@ class App(ctk.CTk):
 
         # name-search options: shown instead of the username options
         self.name_opts = ctk.CTkFrame(card, fg_color=CARD)
-        self.name_chk = sized(ctk.CTkSwitch(self.name_opts, text="Check links", text_color=MUTED,
+        # the sliders live in their own row: packed straight into name_opts they
+        # shared the row with the buttons frame, which then squeezed Export and
+        # Generate usernames into the strip left over and clipped the button
+        self.name_opts_row = ctk.CTkFrame(self.name_opts, fg_color=CARD)
+        self.name_opts_row.pack(fill="x")
+        self.name_chk = sized(ctk.CTkSwitch(self.name_opts_row, text="Check links", text_color=MUTED,
                                      progress_color=ACCENT, font=ctk_font(16), bg_color=CARD), None, None, 16)
         self.name_chk.select()
         self.name_chk.pack(side="left")
-        ctk.CTkLabel(self.name_opts, text="Max per platform", text_color=MUTED, fg_color=CARD,
+        ctk.CTkLabel(self.name_opts_row, text="Max per platform", text_color=MUTED, fg_color=CARD,
                      font=ctk_font(16)).pack(side="left", padx=(24, 6))
-        self.name_limit = ctk.CTkSlider(self.name_opts, from_=1, to=NAME_MAX_LIMIT,
-                                        number_of_steps=NAME_MAX_LIMIT - 1, width=130,
+        self.name_limit = ctk.CTkSlider(self.name_opts_row, from_=1, to=NAME_MAX_LIMIT,
+                                        number_of_steps=NAME_MAX_LIMIT - 1, width=110,
                                         progress_color=ACCENT, button_color=ACCENT, bg_color=CARD,
                                         command=lambda v: self.name_limit_lbl.configure(text=str(int(v))))
         self.name_limit.set(NAME_LIMIT_DEFAULT)
         self.name_limit.pack(side="left")
-        self.name_limit_lbl = ctk.CTkLabel(self.name_opts, text=str(NAME_LIMIT_DEFAULT), width=28,
+        self.name_limit_lbl = ctk.CTkLabel(self.name_opts_row, text=str(NAME_LIMIT_DEFAULT), width=30,
                                            text_color=TEXT, fg_color=CARD, font=ctk_font(16))
         self.name_limit_lbl.pack(side="left", padx=(6, 0))
-        ctk.CTkLabel(self.name_opts, text="Usernames", text_color=MUTED, fg_color=CARD,
+        ctk.CTkLabel(self.name_opts_row, text="Usernames", text_color=MUTED, fg_color=CARD,
                      font=ctk_font(16)).pack(side="left", padx=(24, 6))
-        self.name_cands = ctk.CTkSlider(self.name_opts, from_=NAME_CAND_MIN, to=NAME_CAND_MAX,
-                                        number_of_steps=NAME_CAND_MAX - NAME_CAND_MIN, width=110,
+        self.name_cands = ctk.CTkSlider(self.name_opts_row, from_=NAME_CAND_MIN, to=NAME_CAND_MAX,
+                                        number_of_steps=NAME_CAND_MAX - NAME_CAND_MIN, width=95,
                                         progress_color=ACCENT, button_color=ACCENT, bg_color=CARD,
                                         command=lambda v: self.name_cands_lbl.configure(text=str(int(v))))
         self.name_cands.set(NAME_CAND_DEFAULT)
         self.name_cands.pack(side="left")
-        self.name_cands_lbl = ctk.CTkLabel(self.name_opts, text=str(NAME_CAND_DEFAULT), width=24,
+        self.name_cands_lbl = ctk.CTkLabel(self.name_opts_row, text=str(NAME_CAND_DEFAULT), width=28,
                                            text_color=TEXT, fg_color=CARD, font=ctk_font(16))
         self.name_cands_lbl.pack(side="left", padx=(6, 0))
         self.name_opts_btns = ctk.CTkFrame(self.name_opts, fg_color=CARD)
