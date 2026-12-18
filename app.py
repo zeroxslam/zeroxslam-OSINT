@@ -1110,10 +1110,10 @@ def name_check_candidate(candidate, sites, stop_event=None, threads=DEFAULT_THRE
 # which source ignored it.
 # =====================================================================
 
-NAME_SOURCES = ("duckduckgo", "yahoo", "brave", "mojeek", "bing", "yandex", "startpage")
-NAME_SOURCE_LABEL = {"duckduckgo": "DuckDuckGo", "yahoo": "Yahoo", "brave": "Brave",
-                     "mojeek": "Mojeek", "bing": "Bing", "yandex": "Yandex",
-                     "startpage": "Startpage"}
+NAME_SOURCES = ("serper", "duckduckgo", "yahoo", "brave", "mojeek", "bing", "yandex", "startpage")
+NAME_SOURCE_LABEL = {"serper": "Serper (Google)", "duckduckgo": "DuckDuckGo", "yahoo": "Yahoo",
+                     "brave": "Brave", "mojeek": "Mojeek", "bing": "Bing",
+                     "yandex": "Yandex", "startpage": "Startpage"}
 NAME_SOURCE_DELAY = 1.5                  # seconds between two sources, same platform
 NAME_DDG_URL = "https://html.duckduckgo.com/html/"
 NAME_DDG_LITE = "https://lite.duckduckgo.com/lite/"
@@ -1504,6 +1504,86 @@ def name_yandex_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
     return items
 
 
+SERPER_URL = "https://google.serper.dev/search"
+SERPER_KEY_FILE = Path(__file__).resolve().parent / "serper.key"
+
+
+def name_serper_key():
+    """The Serper key: environment first, then serper.key beside the app, then
+    ~/.zeroxslam/serper.key. A key is never written into the report or the log."""
+    key = (os.environ.get("SERPER_API_KEY") or "").strip()
+    if key:
+        return key
+    for path in (SERPER_KEY_FILE, Path.home() / ".zeroxslam" / "serper.key"):
+        try:
+            text = path.read_text(encoding="utf-8").strip()
+        except OSError:
+            continue
+        if text:
+            return text.splitlines()[0].strip()
+    return ""
+
+
+SERPER_SITE_RE = re.compile(r"\bsite:\s*([\w.-]+)", re.I)
+SERPER_OPERATOR_RE = re.compile(r"\b(?:inurl|intitle|allintext|allintitle|intext|filetype):\s*", re.I)
+
+
+def name_serper_query(query):
+    """Free Serper accounts reject several Google operators - site: answers
+    "Query pattern not allowed for free accounts", and quoted phrases are
+    refused the same way. The plain words do the same job here: Google still
+    puts that site's pages on top, and the caller keeps only links that sit on
+    the platform it asked about, so nothing off-site can leak into a result."""
+    def swap(match):
+        host = match.group(1).lower()
+        word = host.split(".")[0]
+        if word in ("www", "m", "web"):
+            parts = host.split(".")
+            word = parts[-2] if len(parts) > 1 else host
+        return word
+    query = SERPER_SITE_RE.sub(swap, query)
+    query = SERPER_OPERATOR_RE.sub("", query)
+    query = query.replace('"', " ").replace("'", " ")
+    return " ".join(query.split())
+
+
+def name_serper_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
+    """Google results through the Serper API. One query is one credit; the free
+    account starts with 2,500 of them. This is the source that answers when the
+    scraped engines refuse, so it is asked first."""
+    key = name_serper_key()
+    if not key:
+        raise NameBlocked("Serper: مفيش مفتاح API (SERPER_API_KEY أو serper.key)")
+    payload = {"q": name_serper_query(query), "num": 20}
+    if page:
+        payload["page"] = page + 1
+    try:
+        response = requests.post(
+            SERPER_URL, data=json.dumps(payload),
+            headers={"X-API-KEY": key, "Content-Type": "application/json"},
+            timeout=timeout)
+    except requests.RequestException as exc:
+        raise NameBlocked("Serper: الشبكة رفضت الطلب (%s)" % type(exc).__name__)
+    if response.status_code == 403:
+        raise NameBlocked("Serper: المفتاح مرفوض (HTTP 403)")
+    if response.status_code == 429:
+        raise NameBlocked("Serper: الكوتة خلصت (HTTP 429)")
+    if response.status_code >= 400:
+        raise NameBlocked("Serper answered HTTP %s" % response.status_code)
+    try:
+        data = response.json()
+    except ValueError:
+        raise NameBlocked("Serper answered with something that is not JSON")
+    items = []
+    for hit in data.get("organic") or []:
+        url = (hit.get("link") or "").strip()
+        if not url.startswith("http"):
+            continue
+        items.append({"title": hit.get("title") or "", "url": url,
+                      "snippet": hit.get("snippet") or ""})
+    return items
+
+
 def name_startpage_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
     url = NAME_STARTPAGE_URL + urllib.parse.quote(query)
     if page:
@@ -1529,6 +1609,8 @@ def name_source_search(source, platform, name, query=None, page=0, proxy=None):
     _name_proxy_current = proxy
     if query is None:
         query = name_query_for(platform, name)
+    if source == "serper":
+        return name_serper_search(query, page=page)
     if source == "duckduckgo":
         return name_ddg_search(query, page=page)
     if source == "yahoo":
