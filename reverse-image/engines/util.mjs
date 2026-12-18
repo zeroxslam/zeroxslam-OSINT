@@ -32,7 +32,9 @@ export function findChrome() {
 
 export async function launchBrowser({ headless = false, profileDir } = {}) {
   const userDataDir =
-    profileDir || process.env.PROFILE_DIR || path.join(process.cwd(), '.chrome-profile', String(process.pid));
+    profileDir ||
+    process.env.PROFILE_DIR ||
+    path.join(os.tmpdir(), 'checklink-chrome', String(process.pid));
   fs.mkdirSync(userDataDir, { recursive: true });
   // a crashed earlier run leaves a lock behind and Chrome refuses to start
   for (const f of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) {
@@ -47,6 +49,7 @@ export async function launchBrowser({ headless = false, profileDir } = {}) {
     defaultViewport: { width: 1360, height: 940 },
     args: [
       '--no-sandbox',
+      '--disable-gpu',
       '--disable-dev-shm-usage',
       '--disable-blink-features=AutomationControlled',
       '--no-first-run',

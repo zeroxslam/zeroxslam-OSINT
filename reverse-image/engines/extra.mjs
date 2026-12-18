@@ -124,7 +124,10 @@ export async function saucenao(browser, imagePath) {
     const input = (await page.$('input[type=file][name=file]')) || (await page.$('input[type=file]'));
     if (!input) return { engine: 'saucenao', label: 'SauceNAO', status: 'error', ms: Date.now() - t0, matches: [], note: 'مفيش مكان لرفع الصورة في SauceNAO.' };
     await input.uploadFile(imagePath);
-    // the form posts on file choice
+    // SauceNAO does not post on file choice: the form needs its submit button
+    await sleep(800);
+    const submit = (await page.$('input[type=submit]')) || (await page.$('button[type=submit]'));
+    if (submit) await submit.click().catch(() => {});
     await page.waitForFunction(() => /search\.php|similarity/i.test(location.href + document.body.innerText.slice(0, 2000)), { timeout: 60000 }).catch(() => {});
     await sleep(3500);
     const url = page.url();
