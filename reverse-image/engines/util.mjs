@@ -30,7 +30,18 @@ export function findChrome() {
   );
 }
 
-export async function launchBrowser({ headless = false, profileDir } = {}) {
+// No window by default: the engines run in a headless browser so nothing pops
+// up or steals focus from whatever the person is doing. Set
+// ZX_OSINT_SHOW_BROWSER=1 (or HEADLESS=0) to watch it work when debugging.
+export function headlessByDefault() {
+  const show = String(process.env.ZX_OSINT_SHOW_BROWSER || '').toLowerCase();
+  if (['1', 'true', 'yes', 'on'].includes(show)) return false;
+  const legacy = String(process.env.HEADLESS || '').toLowerCase();
+  if (['0', 'false', 'no', 'off'].includes(legacy)) return false;
+  return true;
+}
+
+export async function launchBrowser({ headless = headlessByDefault(), profileDir } = {}) {
   const userDataDir =
     profileDir ||
     process.env.PROFILE_DIR ||
