@@ -546,6 +546,10 @@ NAME_PLATFORMS = {
             "the link you followed may be broken",
         ),
         "wall": ("log in", "login", "sign up", "create an account"),
+        # Instagram answers a handle it cannot resolve with the same logged-out
+        # shell it answers a plain request, so a clean "no account" from it is
+        # not evidence: it reads as blocked/unverified, never as "not found".
+        "blocked_is_unverified": True,
     },
     "facebook": {
         "site": "facebook.com",
@@ -3767,6 +3771,9 @@ class App(ctk.CTk):
                     ctrl = check_site(name, info, random_username(), proxy=proxy)
                     if ctrl[2] == "found":
                         res = (res[0], res[1], "error")      # site answers "found" to anything
+                if info.get("blocked_is_unverified") and res[2] == "not found":
+                    # the site walls a plain read, so absence cannot be proven
+                    res = (res[0], res[1], "error")
                 if info.get("unverified") and res[2] == "not found":
                     # a site imported from Maigret and never checked by hand: a
                     # clean "no account" from it is not evidence, so it reads unknown
