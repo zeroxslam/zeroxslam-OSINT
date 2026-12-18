@@ -775,6 +775,127 @@ def name_has_arabic(text):
     return bool(AR_RANGE.search(text or ""))
 
 
+# ---- what earlier searches of the same name already confirmed ----------
+# One small JSON file next to the app: no browser, no database, no big data.
+# A search merges its rows into it and reports the union, so repeating a name
+# gives the same count instead of whatever one engine returned this minute.
+NAME_CACHE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "name_cache.json")
+
+
+def name_cache_load():
+    try:
+        with open(NAME_CACHE_PATH, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def name_cache_save(data):
+    tmp = NAME_CACHE_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=0, sort_keys=True)
+    os.replace(tmp, NAME_CACHE_PATH)
+
+
+def name_check_rank(value):
+    value = value or ""
+    if value.startswith("OK"):
+        return 3
+    if value.startswith("reachable"):
+        return 2
+    return 1 if value else 0
+
+
+def name_strongest_check(old, new):
+    """A page that was read once stays read: a later login wall is not a downgrade."""
+    return old if name_check_rank(old) >= name_check_rank(new) else new
+
+
+NAME_JUNK_NAMES = {"login", "log in", "sign up", "signup", "sign in", "instagram",
+                   "facebook", "profile", "home", "-", ""}
+
+
+def name_row_named(searched, row):
+    """Does the row's own name or listing carry the searched name?"""
+    shown = str(row.get("name") or "")
+    handle = str(row.get("handle") or "")
+    # a page that only answered with "Login" or "Instagram" did not tell us a
+    # name at all: then the handle alone has to carry the searched name
+    if shown.strip().lower() in NAME_JUNK_NAMES:
+        try:
+            words = [w for w in name_fold(searched).split() if len(w) > 2]
+            flat = name_fold(handle.replace(".", " ").replace("_", " "))
+            return bool(words) and all(w in flat for w in words)
+        except Exception:
+            return False
+    try:
+        if name_carries_query(searched, shown, handle):
+            return True
+    except Exception:
+        pass
+    try:
+        if name_display_matches(searched, shown, handle) is not False and shown.strip():
+            return True
+    except Exception:
+        pass
+    try:
+        want = name_fold(searched)
+        got = name_fold(shown + " " + handle.replace(".", " ").replace("_", " "))
+        if want and want in got:
+            return True
+        words = [w for w in want.split() if len(w) > 2]
+        return bool(words) and all(w in got for w in words)
+    except Exception:
+        return False
+
+
+def name_cache_merge(platform, searched, rows):
+    data = name_cache_load()
+    key = "%s|%s" % (platform, name_fold(searched))
+    bucket = data.get(key) or {"handles": {}, "updated": ""}
+    known = bucket.get("handles") or {}
+
+    kept = []
+    for row in rows:
+        check = str(row.get("check") or "")
+        # a login wall is not proof the page is this name: only keep it when
+        # the listing itself carries the name
+        if check.startswith("reachable") and not name_row_named(searched, row):
+            continue
+        kept.append(row)
+    rows = kept
+
+    present = set()
+    for row in rows:
+        handle = str(row.get("canonical") or row.get("handle") or "").lower()
+        present.add(handle)
+        entry = known.get(handle) or {}
+        row["check"] = name_strongest_check(entry.get("check"), row.get("check"))
+        known[handle] = {"name": row.get("name") or entry.get("name") or "",
+                         "url": row.get("url") or entry.get("url") or "",
+                         "check": row.get("check") or "",
+                         "sources": entry.get("sources") or []}
+
+    for handle, entry in known.items():
+        if handle in present or not entry.get("url"):
+            continue
+        if not name_row_named(searched, entry):
+            continue
+        rows.append({"platform": platform,
+                     "name": entry.get("name") or handle,
+                     "handle": handle, "url": entry["url"],
+                     "check": entry.get("check") or "",
+                     "engine": "confirmed by an earlier search of this name",
+                     "sources": entry.get("sources") or []})
+
+    bucket["handles"] = known
+    bucket["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    data[key] = bucket
+    name_cache_save(data)
+    return name_sort_rows(rows) if rows else rows
+
+
 def name_fold(text):
     """Lowercase, strip diacritics and Arabic tatweel, keep letters and digits."""
     text = (text or "").strip().lower()
@@ -5401,6 +5522,25 @@ class App(ctk.CTk):
         self.name_site_info.configure(text=text)
 
     def _name_platform_search(self, platform, name, limit, verify, candidates):
+        """The platform search, then the accounts earlier searches confirmed.
+
+        A name searched before keeps what the tool already read: a page that
+        answered once stays read, and an account found in an earlier search is
+        not lost because an engine refused this time. The count is then the
+        accounts that carry the searched name, so a login wall cannot put
+        somebody else's account in it.
+        """
+        rows, label, kind, detail, stats = self._name_platform_search_raw(
+            platform, name, limit, verify, candidates)
+        if kind == "accounts" and rows:
+            try:
+                rows = name_cache_merge(platform, name, rows)
+            except Exception as exc:
+                self.name_refusals.append("cache: %s" % type(exc).__name__)
+            stats["found"] = len(rows)
+        return rows, label, kind, detail, stats
+
+    def _name_platform_search_raw(self, platform, name, limit, verify, candidates):
         """Ask every source, with every spelling and query shape, then keep the hits that resolve.
 
         Returns (rows, source_label, state, detail, stats) where state is one of

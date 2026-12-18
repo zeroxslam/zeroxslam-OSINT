@@ -42,10 +42,21 @@ def strongest(old, new):
     return old if check_rank(old) >= check_rank(new) else new
 
 
+NAME_JUNK_NAMES = {"login", "log in", "sign up", "signup", "sign in", "instagram",
+                   "facebook", "profile", "home", "-", ""}
+
+
 def carries_name(searched, row):
     """Only a row whose own name or listing carries the searched name counts."""
     shown = row.get("name") or ""
     handle = row.get("handle") or ""
+    if shown.strip().lower() in NAME_JUNK_NAMES:
+        try:
+            words = [w for w in A.name_fold(searched).split() if len(w) > 2]
+            flat = A.name_fold(handle.replace(".", " ").replace("_", " "))
+            return bool(words) and all(w in flat for w in words)
+        except Exception:
+            return False
     try:
         if A.name_carries_query(searched, shown, handle):
             return True
@@ -90,6 +101,7 @@ def gather(platform, name, limit, pause=0.0):
     merged, order, srcmap = [], set(), {}
     queries = 0
     refusals = []
+    cands = []
     for spelling in spellings:
         for shape_index, query in enumerate(A.name_query_shapes(platform, spelling)):
             pages = A.NAME_PAGES_PER_SHAPE if shape_index < 3 else 1
@@ -99,15 +111,27 @@ def gather(platform, name, limit, pause=0.0):
                         break
                     if pause:
                         time.sleep(pause)
-                    try:
-                        items = A.name_source_search(source, platform, name,
-                                                     query=query, page=page)
-                    except Exception as exc:
-                        refusals.append("%s p%d: %s" % (source, page, type(exc).__name__))
+                    items = None
+                    for attempt in range(2):
+                        try:
+                            items = A.name_source_search(source, platform, name,
+                                                         query=query, page=page)
+                            break
+                        except Exception as exc:
+                            if attempt:
+                                refusals.append("%s p%d: %s"
+                                                % (source, page, type(exc).__name__))
+                            else:
+                                # an engine that refuses once often answers a
+                                # moment later; one retry keeps the source set
+                                # the same from run to run
+                                time.sleep(3.0)
+                    if items is None:
                         continue
                     queries += 1
                     label = A.NAME_SOURCE_LABEL[source]
-                    for row in A.name_rows_for_platform(platform, items, limit):
+                    for row in A.name_rows_for_platform(platform, items, limit,
+                                                        candidates=cands):
                         key = row["handle"].lower()
                         srcmap.setdefault(key, [])
                         if label not in srcmap[key]:
@@ -116,7 +140,7 @@ def gather(platform, name, limit, pause=0.0):
                             continue
                         order.add(key)
                         merged.append(row)
-    return merged, queries, srcmap, refusals
+    return merged, queries, srcmap, refusals, cands
 
 
 def main():
@@ -189,7 +213,7 @@ def main():
                              "check": "reachable (login wall)",
                              "engine": "Facebook's own name directory (login wall)"})
 
-    engine_rows, queries, srcmap2, refusals = gather(platform, name, args.limit, args.pause)
+    engine_rows, queries, srcmap2, refusals, cands = gather(platform, name, args.limit, args.pause)
     for key, labels in srcmap2.items():
         srcmap.setdefault(key, []).extend(l for l in labels if l not in srcmap[key])
     seen = {r["handle"].lower() for r in rows}
@@ -198,6 +222,62 @@ def main():
             continue
         seen.add(row["handle"].lower())
         rows.append(row)
+
+
+    # ---- the platform's own pages, one handle at a time
+    # The engines name handles they never give a profile URL for. Reading the
+    # page itself is what turns those into rows, and it is where the extra
+    # Instagram accounts in the app's own runs come from.
+    seen_handles = {r["handle"].lower() for r in rows}
+    direct_rows = 0
+    if platform in ("instagram", "facebook"):
+        for handle in A.name_candidates(name, cands)[:A.NAME_DIRECT_MAX]:
+            if handle.lower() in seen_handles:
+                continue
+            entry = None
+            try:
+                if platform == "instagram":
+                    own = A.name_ig_page(handle)
+                    if own.get("state") == "found":
+                        entry = {"name": own.get("name") or handle,
+                                 "handle": own.get("handle") or handle,
+                                 "url": own.get("url") or "",
+                                 "check": "OK",
+                                 "engine": "live Instagram page, name read from the page"}
+                    else:
+                        for reader, label in ((A.name_dumpor_profile, "dumpor mirror"),
+                                              (A.name_igview_profile, "igview mirror")):
+                            got = reader(handle)
+                            if got.get("state") == "found":
+                                entry = {"name": got.get("name") or handle,
+                                         "handle": handle, "url": got.get("url") or "",
+                                         "check": "OK",
+                                         "engine": "live Instagram profile via the " + label}
+                                break
+                else:
+                    got = A.name_facebook_plugin(handle)
+                    if got.get("state") == "found":
+                        entry = {"name": got.get("name") or handle, "handle": handle,
+                                 "url": got.get("url") or "", "check": "OK",
+                                 "engine": "live Facebook page via the public page plugin"}
+                    else:
+                        own = A.name_fb_page(handle)
+                        if own.get("state") == "found":
+                            entry = {"name": own.get("name") or handle, "handle": handle,
+                                     "url": own.get("url") or "", "check": "OK",
+                                     "engine": "live Facebook page"}
+            except Exception:
+                entry = None
+            if not entry or not entry.get("url"):
+                continue
+            if not carries_name(name, entry):
+                continue
+            seen_handles.add(entry["handle"].lower())
+            srcmap.setdefault(entry["handle"].lower(), []).append(entry["engine"])
+            rows.append({"platform": platform, "name": entry["name"],
+                         "handle": entry["handle"], "url": entry["url"],
+                         "check": entry["check"], "sources": [entry["engine"]]})
+            direct_rows += 1
 
     if not args.no_verify:
         kept = []
@@ -259,6 +339,10 @@ def main():
     for key, entry in known.items():
         if key in live:
             continue
+        # a row from an earlier search still has to carry the searched name:
+        # a page read once does not make a stranger's account this name
+        if not carries_name(name, entry):
+            continue
         carried += 1
         rows.append({"platform": platform, "name": entry.get("name") or key,
                      "handle": entry.get("url") and key or key,
@@ -289,6 +373,7 @@ def main():
         "named": len(named),
         "found": len(found),
         "new_this_run": added,
+        "direct_rows": direct_rows,
         "carried_from_cache": carried,
         "seconds": round(time.time() - started, 1),
         "detail": rows,
