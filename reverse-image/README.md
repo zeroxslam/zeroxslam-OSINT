@@ -1,4 +1,4 @@
-# CheckLink — البحث العكسي عن الصورة (نسخة محلية)
+# zeroxslam OSINT — البحث العكسي عن الصورة (نسخة محلية)
 
 أداة بتاخد صورة، وتسأل عنها 7 محركات، وترجّع لك: المنصة، الحساب، لينك الحساب، لينك البوست، والمحرك اللي لاقاه.
 
@@ -23,8 +23,8 @@ chromium --version
 ## 2) فك المجلد
 
 ```bash
-unzip checklink-reverse.zip -d ~/
-cd ~/checklink-reverse
+unzip zeroxslam-osint-reverse.zip -d ~/
+cd ~/zeroxslam-osint-reverse
 ```
 
 ## 3) نزّل المكتبة الوحيدة اللي محتاجها
@@ -42,7 +42,7 @@ npm start
 هتلاقي في الطرفية:
 
 ```
-CheckLink reverse image search: http://127.0.0.1:8765
+zeroxslam OSINT reverse image search: http://127.0.0.1:8765
 محلي بس. الصورة بتتبعت للمحركات، ومش بتتحفظ عندنا.
 ```
 

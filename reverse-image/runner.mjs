@@ -51,7 +51,7 @@ function imageMeta(file) {
 // face first gives them the only part that identifies who this is. If no face is
 // found the whole photo is searched, and the page says so instead of pretending.
 function faceCrop(imagePath) {
-  const out = path.join(os.tmpdir(), `checklink-face-${process.pid}-${Date.now()}.jpg`);
+  const out = path.join(os.tmpdir(), `zx-osint-face-${process.pid}-${Date.now()}.jpg`);
   const script = path.join(path.dirname(new URL(import.meta.url).pathname), 'face_crop.py');
   const python = process.env.PYTHON || process.env.PYTHON_BIN || 'python3';
   const run = spawnSync(python, [script, imagePath, out], { encoding: 'utf8', timeout: 90000 });

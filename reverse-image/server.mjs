@@ -1,4 +1,4 @@
-// Local server for the CheckLink reverse-image page.
+// Local server for the zeroxslam OSINT reverse-image page.
 // Binds to 127.0.0.1 only. The image is written to a temp file, handed to the
 // engines, and deleted. Nothing is stored on any server of ours.
 import http from 'node:http';
@@ -123,7 +123,7 @@ const server = http.createServer(async (req, res) => {
       const buf = await readBody(req);
       if (!buf.length) throw new Error('مفيش صورة');
       const name = (req.headers['x-filename'] || 'image.jpg').toString().replace(/[^\w.\-]/g, '_');
-      tmp = path.join(os.tmpdir(), `checklink-${Date.now()}-${name}`);
+      tmp = path.join(os.tmpdir(), `zx-osint-${Date.now()}-${name}`);
       fs.writeFileSync(tmp, buf);
 
       const wantResolve = url.searchParams.get('resolve') !== '0';
@@ -199,6 +199,6 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`CheckLink reverse image search: http://${HOST}:${PORT}`);
+  console.log(`zeroxslam OSINT reverse image search: http://${HOST}:${PORT}`);
   console.log('محلي بس. الصورة بتتبعت للمحركات، ومش بتتحفظ عندنا.');
 });

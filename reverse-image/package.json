@@ -1,9 +1,9 @@
 {
-  "name": "checklink-reverse-image",
+  "name": "zeroxslam-osint-reverse-image",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "CheckLink reverse image search - local, free engines, no accounts",
+  "description": "zeroxslam OSINT reverse image search - local, free engines, no accounts",
   "scripts": {
     "start": "node server.mjs"
   },
