@@ -42,6 +42,32 @@ function imageMeta(file) {
   return { name: path.basename(file), bytes: buf.length, sha256, width, height, type };
 }
 
+// ── keep the results about the person, not the things around them ──
+// A photo of a person returns a lot of eyewear, product and drawing hits: the
+// engines match the glasses, the jacket or the artwork. Those are real links
+// but they answer a different question, so they are separated out and counted
+// instead of being shown as if they were her.
+const PRODUCT_RE = /(sunglass|eyewear|eyeglass|glasses|optical|frames|prescription|lens|specs?\b|shop|store|buy|sale|cheap|price|amazon|ebay|aliexpress|walmart|farfetch|etsy|product)/i;
+const ART_RE = /(deviantart|danbooru|pixiv|artstation|gelbooru|yande\.re|safebooru|konachan|drawing|fanart|illustration|anime)/i;
+const PERSON_RE = /(instagram|facebook|vk\.(com|ru)|pinterest|twitter|x\.com|tiktok|imdb|wikipedia|vogue|elle|harpersbazaar|cosmopolitan|people\.com|elle\.com|marieclaire|allure|who\.what\.wear|famousbirthdays|wiki|biography|profile)/i;
+
+export function personScore(m) {
+  const text = `${m.title || ''} ${m.url || ''}`;
+  let s = 0;
+  if (PRODUCT_RE.test(text)) s -= 3;
+  if (ART_RE.test(text)) s -= 2;
+  if (PERSON_RE.test(text)) s += 2;
+  return s;
+}
+
+export function splitPersonResults(list) {
+  const keep = [];
+  const dropped = [];
+  for (const m of list) (personScore(m) >= 0 ? keep : dropped).push(m);
+  keep.sort((a, b) => personScore(b) - personScore(a));
+  return { keep, dropped };
+}
+
 function merge(engineResults) {
   const byUrl = new Map();
   for (const r of engineResults) {
@@ -103,8 +129,11 @@ export async function search(imagePath, opts = {}) {
   } finally {
     await browser.close().catch(() => {});
   }
-  const merged = merge(results);
+  const mergedAll = merge(results);
+  const { keep: merged, dropped } = splitPersonResults(mergedAll);
   const summary = {
+    matchesAll: mergedAll.length,
+    droppedNotPerson: dropped.length,
     totalMs: Date.now() - started,
     enginesAsked: results.length,
     enginesAnswered: results.filter((r) => r.status === 'ok').length,
@@ -117,5 +146,5 @@ export async function search(imagePath, opts = {}) {
     similar: merged.filter((m) => m.kind === 'similar').length,
     withAccount: merged.filter((m) => m.account).length,
   };
-  return { image: meta, engines: results, merged, summary };
+  return { image: meta, engines: results, merged, dropped, summary };
 }
