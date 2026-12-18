@@ -190,7 +190,7 @@ $('#export').addEventListener('click', () => {
   const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'checklink-reverse-' + Date.now() + '.json';
+  a.download = 'zeroxslam-osint-reverse-' + Date.now() + '.json';
   a.click();
 });
 
