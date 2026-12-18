@@ -10,9 +10,9 @@ everything else is the original author's.
 
 ## Install and run (Linux, including Kali)
 
-Two tools live in this repository: the Python OSINT app at the root, and the
-reverse-image tool in `reverse-image/`. Everything they need is in the one box
-below, in order. Copy the box whole into a terminal and run it.
+One tool lives in this repository: the Python OSINT app at the root. Everything
+it needs is in the one box below, in order. Copy the box whole into a terminal
+and run it.
 
 ```bash
 git clone https://github.com/zeroxslam/zeroxslam-OSINT.git
@@ -22,20 +22,10 @@ cd zeroxslam-OSINT
 sudo apt install -y python3-tk
 pip install --break-system-packages -r requirements.txt
 
-# reverse-image: Node.js و Chromium
-sudo apt update
-sudo apt install -y nodejs npm chromium
-node -v
-
 # فحص بس: بيقولك المتصفح الافتراضي عندك إيه. مفيش حاجة هنا بتغيّره
 xdg-settings get default-web-browser
 
-# مكتبات أداة الصور، مرة واحدة بس
-cd reverse-image
-npm install
-cd ..
-
-# تشغيل كل حاجة بأمر واحد: التطبيق المكتبي وأداة الصور مع بعض
+# تشغيل التطبيق
 python3 app.py
 ```
 
@@ -46,9 +36,7 @@ cd zeroxslam-OSINT
 python3 app.py
 ```
 
-أمر واحد بيشغّل التطبيق المكتبي وأداة الصور مع بعض: `python3 app.py`. التطبيق بيفتح النافذة، وبيشغّل أداة الصور على http://127.0.0.1:8765 في الخلفية، ولما تقفل النافذة الاتنين بيقفلوا. وفي التطبيق زرار اسمه Image tool بيفتح صفحة الأداة في المتصفح الافتراضي.
-
-ولو حبيت تشغل أداة الصور لوحدها من غير التطبيق: `cd reverse-image && npm start`.
+`python3 app.py` بيفتح نافذة التطبيق وبس. مفيش أي حاجة تانية بتشتغل في الخلفية.
 
 What each part does:
 
@@ -60,33 +48,11 @@ What each part does:
   externally managed and refuses a plain `pip install`. These install into the
   system Python on purpose, with no virtual environment. pip should finish with
   no `error:` line in the output.
-- `nodejs`, `npm` and `chromium` are for the reverse-image tool only; the Python
-  app does not use them. `node -v` must print `v20` or newer.
-- `chromium` is installed for the reverse-image tool only. The tool drives it
-  headless: no window, no taskbar entry. It closes itself after every search.
-  Nothing else on the system is changed, and no browser setting is touched.
-- `python3 app.py` starts the image tool with the app: it runs the bundled server
-  on 127.0.0.1:8765, waits for it to answer, and stops it when the window closes.
-  If node or the image tool's packages are missing it says so in Arabic and the
-  desktop app still opens normally. If a server is already running on that port
-  it reuses it instead of starting a second one.
 - `xdg-settings get default-web-browser` only reads the current default; nothing
   in the box changes it.
-- Result links open in your default browser, whatever browser has the tool page
-  open.
-- `npm install` should end with a line like `added 85 packages`.
-- `npm start` should print:
+- Result links open in your default browser.
 
-```
-zeroxslam OSINT reverse image search: http://127.0.0.1:8765
-```
-
-Then open <http://127.0.0.1:8765> in Firefox, drop an image on the page, and
-press the search button. Leave that terminal open; closing it stops the tool.
-
-`python3 app.py` is commented out in the box because it holds the terminal open,
-the same way `npm start` does. Run it in its own terminal when you want the
-desktop app:
+Run it in its own terminal:
 
 ```
 python3 app.py
@@ -95,48 +61,11 @@ python3 app.py
 A window opens with the lookup tabs. Closing the window, or Ctrl+C in that
 terminal, closes the app.
 
-If Google Lens or TinEye show a "verify you are human" page instead of results,
-stop the tool and start it with a visible browser:
-
-```
-HEADLESS=0 npm start
-```
-
-A Chromium window opens, and you can watch and click what it does. Results still
-land on the page at <http://127.0.0.1:8765>.
-
-### Where the two tools differ
-
-|  | Python OSINT app | reverse-image tool |
-| --- | --- | --- |
-| Folder | repository root | `reverse-image/` |
-| Installed with | `python3-tk` and `requirements.txt` | `npm install` |
-| Needs | Python 3.10 or newer | Node.js 20 or newer, Chromium |
-| Started with | `python3 app.py` | `npm start` |
-| Used in | its own desktop window | Firefox at <http://127.0.0.1:8765> |
-| Stops with | closing the window, or Ctrl+C | Ctrl+C in its terminal |
-
-They share no ports and no files, so both can run at the same time in two
-terminals.
-
-Full install notes for the reverse-image tool in Arabic: [`reverse-image/README.md`](reverse-image/README.md).
-
-Windows: only the Python app is covered there; its commands are in **How to run
-it (Windows)** below.
-
 ## Screenshots
 
 ![The desktop app](docs/docs_app_window.png)
 
-*The desktop app: the lookup tabs, the search box, and the Image tool button that opens the image search.*
-
-![Reverse image search results](docs/docs_tool_results.png)
-
-*The image tool after a real search: 24 results, 20 from Yandex and 4 from Baidu, each row with its link and, where it could be read, the account behind it.*
-
-![Demo video still](docs/docs_demo_preview.png)
-
-*A still from the demo video: a real photo searched for real, with the results table filling in.*
+*The desktop app: the lookup tabs and the search box.*
 
 ## What it is
 
@@ -200,7 +129,6 @@ python app.py
 
 If `python` is not on PATH on Windows, use `py app.py`.
 
-The reverse-image tool is documented for Linux only.
 
 ## What has actually been run
 
