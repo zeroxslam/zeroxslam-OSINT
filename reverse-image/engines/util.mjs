@@ -1,4 +1,4 @@
-// CheckLink Reverse Image Search — shared helpers
+// zeroxslam OSINT Reverse Image Search — shared helpers
 // Local-only runner. No server of ours ever stores the image.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,7 +34,7 @@ export async function launchBrowser({ headless = false, profileDir } = {}) {
   const userDataDir =
     profileDir ||
     process.env.PROFILE_DIR ||
-    path.join(os.tmpdir(), 'checklink-chrome', String(process.pid));
+    path.join(os.tmpdir(), 'zx-osint-chrome', String(process.pid));
   fs.mkdirSync(userDataDir, { recursive: true });
   // a crashed earlier run leaves a lock behind and Chrome refuses to start
   for (const f of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) {
