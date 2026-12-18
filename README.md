@@ -78,7 +78,7 @@ What each part does:
 - `npm start` should print:
 
 ```
-CheckLink reverse image search: http://127.0.0.1:8765
+zeroxslam OSINT reverse image search: http://127.0.0.1:8765
 ```
 
 Then open <http://127.0.0.1:8765> in Firefox, drop an image on the page, and
