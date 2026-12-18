@@ -1,7 +1,9 @@
 // Runs the engines against one image and merges what they returned.
 import fs from 'node:fs';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { launchBrowser } from './engines/util.mjs';
 import { ENGINES } from './engines/index.mjs';
 
@@ -40,6 +42,32 @@ function imageMeta(file) {
     type = 'gif';
   }
   return { name: path.basename(file), bytes: buf.length, sha256, width, height, type };
+}
+
+// ── find the face before asking the engines ──
+// Reverse image search matches whatever fills the frame. On a campaign photo
+// that is the sunglasses, the jacket or the shop page, so the engines come back
+// with eyewear and product links instead of the person. Cropping to the biggest
+// face first gives them the only part that identifies who this is. If no face is
+// found the whole photo is searched, and the page says so instead of pretending.
+function faceCrop(imagePath) {
+  const out = path.join(os.tmpdir(), `checklink-face-${process.pid}-${Date.now()}.jpg`);
+  const script = path.join(path.dirname(new URL(import.meta.url).pathname), 'face_crop.py');
+  const python = process.env.PYTHON || process.env.PYTHON_BIN || 'python3';
+  const run = spawnSync(python, [script, imagePath, out], { encoding: 'utf8', timeout: 90000 });
+  if (run.error) return { found: false, error: run.error.message };
+  const line = String(run.stdout || '').trim().split('\n').filter(Boolean).pop() || '';
+  let info;
+  try {
+    info = JSON.parse(line);
+  } catch {
+    return { found: false, error: String(run.stderr || 'face_crop failed').trim().slice(0, 200) || 'face_crop failed' };
+  }
+  if (!info.found) {
+    try { fs.rmSync(out, { force: true }); } catch {}
+    return info;
+  }
+  return info;
 }
 
 // ── keep the results about the person, not the things around them ──
@@ -105,6 +133,8 @@ export async function search(imagePath, opts = {}) {
   const emit = opts.onEvent || (() => {});
   const started = Date.now();
   const meta = imageMeta(imagePath);
+  const face = opts.face === false ? { found: false, skipped: true } : faceCrop(imagePath);
+  const engineImage = face.found && face.crop ? face.crop : imagePath;
   const browser = await launchBrowser({ headless: opts.headless ?? false });
   const results = [];
   try {
@@ -116,7 +146,7 @@ export async function search(imagePath, opts = {}) {
         emit({ type: 'engine_start', engine: name });
         let res;
         try {
-          res = await fn(browser, imagePath);
+          res = await fn(browser, engineImage);
         } catch (e) {
           res = { engine: name, label: name, status: 'error', ms: 0, matches: [], note: e.message };
         }
@@ -128,6 +158,9 @@ export async function search(imagePath, opts = {}) {
     for (const r of await Promise.all(jobs.filter(Boolean))) results.push(r);
   } finally {
     await browser.close().catch(() => {});
+    if (face.found && face.crop) {
+      try { fs.rmSync(face.crop, { force: true }); } catch {}
+    }
   }
   const mergedAll = merge(results);
   const { keep: merged, dropped } = splitPersonResults(mergedAll);
@@ -145,6 +178,9 @@ export async function search(imagePath, opts = {}) {
     copy: merged.filter((m) => m.kind === 'copy').length,
     similar: merged.filter((m) => m.kind === 'similar').length,
     withAccount: merged.filter((m) => m.account).length,
+    faceFound: !!face.found,
+    faceCrop: face.found ? face.crop_size || null : null,
+    faceError: face.found ? null : face.error || (face.skipped ? 'skipped' : 'none'),
   };
-  return { image: meta, engines: results, merged, dropped, summary };
+  return { image: { ...meta, face }, engines: results, merged, dropped, summary };
 }
