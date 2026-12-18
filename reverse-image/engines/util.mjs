@@ -46,6 +46,9 @@ export async function launchBrowser({ headless = false, profileDir } = {}) {
     executablePath: findChrome(),
     headless: headless ? 'new' : false,
     userDataDir,
+    // Puppeteer's default CDP ceiling is 180s, which killed slow engines
+    // (Yandex, Google Lens) mid-run with "Runtime.callFunctionOn timed out".
+    protocolTimeout: 600000,
     defaultViewport: { width: 1360, height: 940 },
     args: [
       '--no-sandbox',
