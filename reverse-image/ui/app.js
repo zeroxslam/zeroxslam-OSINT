@@ -120,6 +120,13 @@ function render(data) {
   $('#summary').classList.remove('hidden');
 
   const notes = [];
+  if (s.faceFound) {
+    notes.push(`<div class="note"><b>قصّة الوجه:</b> المحركات اشتغلت على الوش بعد القص، مش على الصورة كلها، علشان النتيجة تبقى عن الشخص مش عن الهدوم أو النظارة.</div>`);
+  } else if (s.faceError === 'no-cv2') {
+    notes.push(`<div class="note"><b>مفيش كشف وش:</b> مكتبة OpenCV مش متثبتة على الجهاز، فالبحث اتعمل على الصورة كلها. ثبّتها بـ <code>pip install "opencv-python-headless&lt;5"</code>.</div>`);
+  } else {
+    notes.push(`<div class="note"><b>مفيش وش في الصورة:</b> البحث اتعمل على الصورة كلها زي ما هي.</div>`);
+  }
   for (const e of data.engines) {
     if (e.note) notes.push(`<div class="note"><b>${e.label}:</b> ${e.note}</div>`);
     if (e.status === 'blocked_ip') notes.push(`<div class="note"><b>${e.label}</b> رفض الطلب من الشبكة الحالية. شغّله من جهازك أو من شبكة تانية.</div>`);
