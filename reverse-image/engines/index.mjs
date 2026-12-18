@@ -447,5 +447,6 @@ export async function bing(browser, imagePath) {
 }
 
 import { baidu, sogou, saucenao } from './extra.mjs';
+import { ascii2d, copyseeker } from './more.mjs';
 
-export const ENGINES = { google, yandex, tineye, bing, baidu, sogou, saucenao };
+export const ENGINES = { google, yandex, tineye, bing, baidu, sogou, saucenao, ascii2d, copyseeker };
