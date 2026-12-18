@@ -371,6 +371,12 @@ export async function tineye(browser, imagePath) {
 export async function bing(browser, imagePath) {
   const page = await newPage(browser, 45000);
   const t0 = Date.now();
+  // Bing's own upload endpoint answers 400 when it will not take the file.
+  // Watching it turns a 70 second wait into a straight answer.
+  let uploadRefused = null;
+  page.on('response', (r) => {
+    if (/images\/kblob|searchbyimage\/upload/i.test(r.url()) && r.status() >= 400) uploadRefused = r.status();
+  });
   try {
     await page.goto('https://www.bing.com/images', { waitUntil: 'domcontentloaded' });
     await sleep(1500);
@@ -385,7 +391,17 @@ export async function bing(browser, imagePath) {
     }
     if (!input) throw new Error('مفيش مكان لرفع الصورة في بينج');
     await input.uploadFile(imagePath);
-    await page.waitForFunction(() => /bcid=|insights|images\/search/.test(location.href), { timeout: 70000 });
+    const navigated = await page.waitForFunction(() => /bcid=|insights|images\/search/.test(location.href), { timeout: 25000 }).then(() => true).catch(() => false);
+    if (!navigated && uploadRefused) {
+      return {
+        engine: 'bing',
+        label: 'Bing',
+        status: 'blocked_access',
+        ms: Date.now() - t0,
+        matches: [],
+        note: `بينج رفض رفع الصورة (HTTP ${uploadRefused}) فمفيش نتايج.`,
+      };
+    }
     await sleep(3000);
     const engineUrl = page.url();
     let body = await page.evaluate(() => document.body.innerText);
