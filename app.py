@@ -4145,6 +4145,11 @@ class App(ctk.CTk):
             parts.append("%d read on the site" % stats["direct"])
         if stats.get("dropped"):
             parts.append("%d dead link(s) dropped" % stats["dropped"])
+        if stats.get("stored"):
+            parts.append("%d from the stored set%s"
+                         % (stats["stored"],
+                            " (%s min old)" % stats["stored_age"]
+                            if stats.get("stored_age") is not None else ""))
         if stats.get("proxy_queries"):
             parts.append("%d quer%s via proxy, %d proxy(ies) dropped"
                          % (stats["proxy_queries"],
@@ -4254,6 +4259,14 @@ class App(ctk.CTk):
                 self.name_q.put(("stopped", None))
                 return
             if state == "accounts":
+                try:
+                    rows, added, carried, age = name_store_merge(name, platform, rows)
+                    stats = dict(stats or {})
+                    stats["stored"] = carried
+                    stats["stored_age"] = None if age is None else round(age)
+                    stats["fresh"] = added
+                except Exception:
+                    pass                     # a store that cannot be read never stops a search
                 self.name_q.put(("accounts", (platform, rows, source, stats)))
             elif state == "no_profile":
                 self.name_q.put(("no_profile", (platform, detail, stats)))
@@ -5253,6 +5266,116 @@ class App(ctk.CTk):
         self.name_site_rows.append(w)
         self.name_site_results.append({"site": site, "username": username, "url": url,
                                        "source": "481 sites"})
+
+# =====================================================================
+# STORED RESULT SET  (the app's own memory of a name)
+# ---------------------------------------------------------------------
+# A name searched twice used to come back different, because a source that
+# answered the first time can refuse the second. What the tool has already
+# confirmed for a name is kept in one small file, and a later search merges
+# with it: a source that answers less cannot make the list shrink.
+#
+# What it will not do: carry a row that no longer carries the searched name.
+# Every stored row is re-checked against the name before it comes back, and
+# the counts line says how many rows came from the store and which engines
+# refused, so the reason a run was smaller stays on screen.
+# =====================================================================
+
+NAME_STORE_PATH = os.path.join(os.path.expanduser("~"), ".zeroxslam-osint",
+                               "name_cache.json")
+NAME_STORE_MINUTES = 180          # a stored set older than this is not reused
+
+
+def name_store_load():
+    try:
+        with open(NAME_STORE_PATH, "r", encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def name_store_save(data):
+    try:
+        os.makedirs(os.path.dirname(NAME_STORE_PATH), exist_ok=True)
+        temp = NAME_STORE_PATH + ".tmp"
+        with open(temp, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=0, sort_keys=True)
+        os.replace(temp, NAME_STORE_PATH)
+        return True
+    except Exception:
+        return False
+
+
+def name_check_rank(value):
+    """OK beats a login wall beats nothing, so a read page is never downgraded."""
+    text = str(value or "")
+    if text.startswith("OK"):
+        return 3
+    if text.startswith("reachable"):
+        return 2
+    return 1 if text else 0
+
+
+def name_store_merge(name, platform, rows):
+    """Merge one run's rows with what earlier runs confirmed for this name.
+
+    Returns (rows, added, carried, age_minutes). added counts the rows this run
+    contributed, carried the stored rows it brought back.
+    """
+    key = "%s|%s" % (name_fold(name), platform)
+    store = name_store_load()
+    bucket = store.get(key) or {}
+    known = bucket.get("handles") or {}
+    age = None
+    stamp = bucket.get("updated") or ""
+    if stamp:
+        try:
+            age = (time.time() - time.mktime(time.strptime(stamp, "%Y-%m-%dT%H:%M:%S"))) / 60.0
+        except Exception:
+            age = None
+    reuse = age is None or age <= NAME_STORE_MINUTES
+
+    live, added = set(), 0
+    for row in rows:
+        handle = str(row.get("handle") or "").lower()
+        if not handle:
+            continue
+        live.add(handle)
+        entry = known.get(handle) or {}
+        if entry:
+            row["check"] = entry["check"] if name_check_rank(entry.get("check")) >= \
+                name_check_rank(row.get("check")) else row.get("check")
+            row["from_store"] = True
+        else:
+            added += 1
+        known[handle] = {"name": row.get("name") or "", "url": row.get("url") or "",
+                         "check": row.get("check") or "",
+                         "platform": platform}
+
+    carried = 0
+    if reuse:
+        for handle, entry in sorted(known.items()):
+            if handle in live:
+                continue
+            # a stored row still has to carry the searched name
+            if name_display_matches(name, entry.get("name") or "", handle) is False:
+                continue
+            if not name_carries_query(name, entry.get("name") or "", handle):
+                continue
+            carried += 1
+            rows.append({"platform": platform, "name": entry.get("name") or handle,
+                         "handle": handle, "url": entry.get("url") or "",
+                         "check": entry.get("check") or "",
+                         "engine": "stored from an earlier search of this name",
+                         "name_match": True, "from_store": True})
+
+    bucket["handles"] = known
+    bucket["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+    store[key] = bucket
+    name_store_save(store)
+    return rows, added, carried, age
+
 
 # =====================================================================
 # STABLE HEADLESS PATH  (name_run.py calls this)
