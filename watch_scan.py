@@ -1,0 +1,602 @@
+#!/usr/bin/env python3
+"""CheckLink certificate watch - one scan window.
+
+  python3 watch_scan.py --out watchlist.json
+
+What it does, in plain words:
+  1. Asks crtlog.com (a public certificate-transparency search) for every
+     certificate name that contains one of the brand words in watch_brands.json.
+  2. Asks crt.sh the same question; crt.sh is often degraded, so a failure
+     there is recorded in source_health and the run carries on.
+  3. Keeps the names that carry a brand word AND a payment/urgency word, and
+     throws away domains the brand itself owns.
+  4. Looks up each survivor in RDAP to get the registration date, registrar,
+     status and name servers. No date means "under review", never "safe".
+  5. Writes the same JSON shape the site's certificate-watch section reads.
+
+The numbers describe ONE window (the last --window-days days of certificates
+plus whatever the sources still return). They are recomputed from scratch on
+every run, so they do not climb forever.
+
+Nothing is uploaded, pushed or sent by this script. It only writes --out.
+"""
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+
+CRTLOG = "https://crtlog.com/api/v1/query"
+CRTSH = "https://crt.sh/"
+RDAP = "https://www.rdap.net/domain/"
+
+# payment / urgency words that turn a brand name into a lure
+LURES = [
+    "pay", "pays", "payment", "payments", "paying", "paid", "cash", "wallet",
+    "invoice", "invoices", "transfer", "refund", "urgent", "verify", "verified",
+    "secure", "security", "login", "signin", "update", "billing", "bill",
+    "topup", "recharge", "voucher", "gift", "bonus", "claim", "support",
+    "service", "services", "account", "accounts", "online", "portal", "help",
+    "confirm", "sadad", "collect", "kiosk", "branch", "loan", "credit", "card",
+]
+
+# second-level public suffixes we have to keep together when we cut a domain
+TWO_LEVEL = {
+    "com.eg", "net.eg", "org.eg", "gov.eg", "edu.eg", "info.eg", "science.eg",
+    "com.sa", "com.ae", "co.uk", "org.uk", "com.br", "com.tr", "co.in",
+    "com.cn", "com.au", "co.jp", "com.my", "com.ng", "com.qa", "com.kw",
+}
+
+FOUND_AT = dt.datetime.now(dt.timezone.utc).date()
+
+
+def fetch(url, timeout=30, tries=3, backoff=6.0):
+    last = None
+    for attempt in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={
+                "User-Agent": UA,
+                "Accept": "application/json",
+            })
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return r.read().decode("utf-8", "replace"), r.status
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code in (400, 401, 403, 404):
+                return None, e.code
+            if e.code in (429, 500, 502, 503, 504):
+                time.sleep(backoff * (attempt + 1))
+                continue
+        except Exception as e:  # timeouts, resets, dns
+            last = e
+        time.sleep(backoff * (attempt + 1))
+    return None, getattr(last, "code", 0)
+
+
+def registrable(name):
+    """a.b.c.com -> c.com, and keep com.eg / com.ph / co.uk style suffixes whole."""
+    name = name.lower().strip().lstrip("*.").rstrip(".")
+    parts = [p for p in name.split(".") if p]
+    if len(parts) < 2:
+        return name
+    last2 = ".".join(parts[-2:])
+    if last2 in TWO_LEVEL and len(parts) >= 3:
+        return ".".join(parts[-3:])
+    # any com.XX / co.XX / org.XX / net.XX / gov.XX / edu.XX / ac.XX is a public suffix
+    if len(parts) >= 3 and parts[-2] in ("com", "co", "org", "net", "gov", "edu", "ac", "or", "ne", "go") \
+            and len(parts[-1]) == 2:
+        return ".".join(parts[-3:])
+    return last2
+
+
+def clean_name(raw):
+    n = str(raw or "").lower().strip().lstrip("*.").rstrip(".")
+    if not n or " " in n or "@" in n or n.startswith("-"):
+        return None
+    if "." not in n or len(n) > 253:
+        return None
+    if not re.match(r"^[a-z0-9.\-]+$", n):
+        return None
+    if n.endswith((".local", ".internal", ".invalid", ".test", ".example")):
+        return None
+    return n
+
+
+def crtlog_brand(token, per_brand, max_pages, pause):
+    """Every certificate name crtlog returns for this token."""
+    names = {}
+    offset = 0
+    pages = 0
+    health = "ok"
+    while pages < max_pages:
+        q = "%s?q=%s&limit=%d&offset=%d" % (
+            CRTLOG, urllib.parse.quote(token), per_brand, offset)
+        body, status = fetch(q)
+        if body is None:
+            health = "failed" if status in (0, 403, 429, 500, 502, 503) else "degraded"
+            break
+        try:
+            data = json.loads(body)
+        except ValueError:
+            health = "degraded"
+            break
+        rows = data.get("results") or []
+        for row in rows:
+            for san in (row.get("sans") or []):
+                n = clean_name(san)
+                if n:
+                    names.setdefault(n, row.get("not_before"))
+            pd = clean_name(row.get("parent_domain"))
+            if pd:
+                names.setdefault(pd, row.get("not_before"))
+        pages += 1
+        offset += per_brand
+        if not data.get("has_more") or not rows:
+            break
+        time.sleep(pause)
+    return names, health
+
+
+def crtsh_brand(token, timeout=25):
+    """crt.sh keyword search. Often 502; that is recorded, not hidden."""
+    q = "%s?q=%s&output=json" % (CRTSH, urllib.parse.quote("%" + token + "%"))
+    body, status = fetch(q, timeout=timeout, tries=1)
+    if body is None:
+        return {}, ("failed" if status in (0, 500, 502, 503) else "degraded")
+    try:
+        rows = json.loads(body)
+    except ValueError:
+        return {}, "degraded"
+    if not isinstance(rows, list):
+        return {}, "degraded"
+    names = {}
+    for row in rows:
+        for field in ("name_value", "common_name"):
+            for line in str(row.get(field) or "").splitlines():
+                n = clean_name(line)
+                if n:
+                    names.setdefault(n, row.get("not_before_ts"))
+    return names, "ok"
+
+
+def rdap_lookup(domain, timeout=20):
+    body, status = fetch(RDAP + urllib.parse.quote(domain), timeout=timeout, tries=1)
+    if body is None:
+        return {"ok": False, "status": status}
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return {"ok": False, "status": status}
+    out = {"ok": True, "registered": None, "expires": None, "registrar": None,
+           "registrar_iana": None, "status": [], "ns": [], "country": None}
+    for ev in d.get("events") or []:
+        action = (ev.get("eventAction") or "").lower()
+        if action == "registration":
+            out["registered"] = (ev.get("eventDate") or "")[:10]
+        elif action == "expiration":
+            out["expires"] = (ev.get("eventDate") or "")[:10]
+    for ent in d.get("entities") or []:
+        roles = ent.get("roles") or []
+        if "registrar" in roles:
+            vc = ent.get("vcardArray") or []
+            if len(vc) > 1:
+                for item in vc[1]:
+                    if item and item[0] == "fn" and len(item) > 3:
+                        out["registrar"] = str(item[3])[:120]
+            for sub in ent.get("publicIds") or []:
+                if (sub.get("type") or "").lower() == "iana registrar id":
+                    out["registrar_iana"] = str(sub.get("identifier") or "")
+        if "registrant" in roles:
+            vc = ent.get("vcardArray") or []
+            if len(vc) > 1:
+                for item in vc[1]:
+                    if item and item[0] == "adr" and len(item) > 3 and isinstance(item[3], dict):
+                        out["country"] = item[3].get("cc") or out["country"]
+    out["status"] = [str(s) for s in (d.get("status") or [])][:8]
+    out["ns"] = sorted({str(n.get("ldhName") or "").lower()
+                        for n in (d.get("nameservers") or []) if n.get("ldhName")})[:6]
+    return out
+
+
+def asn_for_ip(ip, timeout=10):
+    body, status = fetch("https://ipinfo.io/%s/json" % ip, timeout=timeout, tries=1)
+    if body is None:
+        return None, None
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return None, None
+    org = d.get("org") or ""
+    asn = None
+    m = re.match(r"^(AS\d+)\s+(.*)$", org)
+    if m:
+        asn, org = m.group(1), m.group(2)
+    return asn, (org or None)
+
+
+
+# ---------------------------------------------------------------------------
+# the per-domain "panel": everything a row shows inline, gathered once here so
+# the page never has to look anything up. Every key is a value or null.
+# ---------------------------------------------------------------------------
+PANEL_KEYS = [
+    "archive_first", "ssl_issuer", "ssl_expiry", "ssl_valid", "security_txt",
+    "published_emails", "subdomains", "dns_a", "dns_ns", "dns_spf", "dns_dmarc",
+    "hsts", "csp", "x_frame_options",
+]
+
+DOH = "https://cloudflare-dns.com/dns-query?name=%s&type=%s"
+
+
+def doh(name, rtype, timeout=8):
+    url = DOH % (urllib.parse.quote(name), rtype)
+    try:
+        req = urllib.request.Request(url, headers={
+            "User-Agent": UA, "Accept": "application/dns-json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            data = json.loads(r.read().decode("utf-8", "replace"))
+    except Exception:
+        return None
+    answers = data.get("Answer")
+    if answers is None:
+        return [] if data.get("Status") == 0 else None
+    return answers
+
+
+def tls_facts(domain, timeout=8):
+    import socket
+    import ssl
+    out = {"ssl_issuer": None, "ssl_expiry": None, "ssl_valid": None}
+    ctx = ssl.create_default_context()
+    try:
+        with socket.create_connection((domain, 443), timeout=timeout) as sock:
+            with ctx.wrap_socket(sock, server_hostname=domain) as tls:
+                cert = tls.getpeercert()
+    except Exception:
+        out["ssl_valid"] = False
+        return out
+    out["ssl_valid"] = True
+    issuer = cert.get("issuer") or []
+    parts = []
+    for rdn in issuer:
+        for k, v in rdn:
+            if k in ("organizationName", "commonName"):
+                parts.append(str(v))
+    out["ssl_issuer"] = " / ".join(dict.fromkeys(parts))[:120] or None
+    nb = cert.get("notAfter")
+    if nb:
+        try:
+            out["ssl_expiry"] = dt.datetime.strptime(nb, "%b %d %H:%M:%S %Y %Z").date().isoformat()
+        except ValueError:
+            out["ssl_expiry"] = None
+    return out
+
+
+def http_facts(domain, timeout=8):
+    out = {"hsts": None, "csp": None, "x_frame_options": None,
+           "security_txt": None, "published_emails": None}
+    try:
+        req = urllib.request.Request("https://%s/" % domain, headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            h = r.headers
+            out["hsts"] = (h.get("Strict-Transport-Security") or "").strip() or None
+            out["csp"] = (h.get("Content-Security-Policy") or "").strip()[:300] or None
+            out["x_frame_options"] = (h.get("X-Frame-Options") or "").strip() or None
+    except Exception:
+        pass
+    try:
+        req = urllib.request.Request("https://%s/.well-known/security.txt" % domain,
+                                     headers={"User-Agent": UA})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = r.read(8192).decode("utf-8", "replace")
+        out["security_txt"] = body.strip()[:600] or None
+        mails = re.findall(r"[Mm]ailto:([^\s,;>]+@[^\s,;>]+)", body)
+        out["published_emails"] = sorted(set(mails))[:5]
+    except Exception:
+        pass
+    return out
+
+
+def wayback_first(domain, timeout=10):
+    url = ("https://archive.org/wayback/available?url=%s&timestamp=1996"
+           % urllib.parse.quote(domain))
+    body, status = fetch(url, timeout=timeout, tries=1, backoff=2)
+    if body is None:
+        return None
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return None
+    snap = (d.get("archived_snapshots") or {}).get("closest") or {}
+    ts = str(snap.get("timestamp") or "")
+    if len(ts) >= 8:
+        return "%s-%s-%s" % (ts[0:4], ts[4:6], ts[6:8])
+    return None
+
+
+def panel_for(domain, names_under, timeout=8):
+    panel = {k: None for k in PANEL_KEYS}
+    a = doh(domain, "A")
+    if a is not None:
+        panel["dns_a"] = sorted({str(x.get("data")) for x in a if x.get("type") == 1})[:6]
+    ns = doh(domain, "NS")
+    if ns is not None:
+        panel["dns_ns"] = sorted({str(x.get("data")).rstrip(".") for x in ns if x.get("type") == 2})[:6]
+    txt = doh(domain, "TXT")
+    if txt is not None:
+        spf = [str(x.get("data")) for x in txt if "v=spf1" in str(x.get("data") or "")]
+        panel["dns_spf"] = spf[0][:300] if spf else None
+    dm = doh("_dmarc." + domain, "TXT")
+    if dm is not None:
+        rec = [str(x.get("data")) for x in dm if "v=DMARC1" in str(x.get("data") or "")]
+        panel["dns_dmarc"] = rec[0][:300] if rec else None
+    panel.update(tls_facts(domain, timeout=timeout))
+    panel.update(http_facts(domain, timeout=timeout))
+    panel["archive_first"] = wayback_first(domain, timeout=timeout + 2)
+    panel["subdomains"] = names_under[:15] if names_under else []
+    return panel
+
+
+def build_entry(domain, brand, lures, first_seen, rdap, hosting, panel=None):
+    age_days = None
+    registered = rdap.get("registered") if rdap else None
+    if registered:
+        try:
+            d = dt.date.fromisoformat(registered)
+            age_days = (FOUND_AT - d).days
+        except ValueError:
+            age_days = None
+    state = "listed" if (age_days is not None and age_days <= 120) else "review"
+    reasons = []
+    if registered:
+        reasons.append("registered_%d_days_ago" % age_days)
+    else:
+        reasons.append("registration_date_unknown")
+    if age_days is not None and age_days > 120:
+        reasons.append("outside_120d_window")
+    reasons.append("context_tokens:%s" % ",".join(lures[:3]))
+    return {
+        "domain": domain,
+        "state": state,
+        "brand": brand["name"],
+        "brand_id": brand["token"],
+        "brand_token": brand["token"],
+        "brand_match": "exact",
+        "matched_in": "name",
+        "lures": lures[:6],
+        "registered": registered,
+        "age_days": age_days,
+        "registrar": (rdap or {}).get("registrar"),
+        "registrar_iana": (rdap or {}).get("registrar_iana"),
+        "registrant_country": (rdap or {}).get("country"),
+        "domain_status": (rdap or {}).get("status") or [],
+        "ns": (rdap or {}).get("ns") or [],
+        "asn": hosting[0] if hosting else None,
+        "hosting_org": hosting[1] if hosting else None,
+        "cloudflare": bool(hosting and hosting[1] and "cloudflare" in (hosting[1] or "").lower()),
+        "first_seen_ct": first_seen,
+        "found_at": FOUND_AT.isoformat(),
+        "recency_basis": "registration" if registered else "unknown",
+        "days_listed": 1,
+        "ct_sources": ["crtlog"],
+        "ct_logs": [],
+        "wayback_first": None,
+        "page": None,
+        "family_id": None,
+        "family_size": None,
+        "family_state": None,
+        "reasons": reasons,
+        "evidence": {
+            "rdap": "https://rdap.org/domain/" + domain,
+            "ct_search": "https://crt.sh/?q=" + domain,
+            "crtlog_query": "%s?q=%s" % (CRTLOG, brand["token"]),
+        },
+        "panel": panel or {k: None for k in PANEL_KEYS},
+        "owner": None,
+        "deep": None,
+        "takedown": None,
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    here = os.path.dirname(os.path.abspath(__file__))
+    ap.add_argument("--brands", default=os.path.join(here, "watch_brands.json"))
+    ap.add_argument("--out", default="watchlist.json")
+    ap.add_argument("--per-brand", type=int, default=500)
+    ap.add_argument("--max-pages", type=int, default=3)
+    ap.add_argument("--enrich-limit", type=int, default=250)
+    ap.add_argument("--entry-limit", type=int, default=60)
+    ap.add_argument("--pause", type=float, default=0.5)
+    ap.add_argument("--skip-crtsh", action="store_true")
+    ap.add_argument("--window-days", type=int, default=120)
+    ap.add_argument("--panel-workers", type=int, default=8)
+    ap.add_argument("--no-panel", action="store_true")
+    args = ap.parse_args()
+
+    cfg = json.load(open(args.brands, encoding="utf-8"))
+    brands = cfg["brands"]
+    official = set()
+    for b in brands:
+        for d in b.get("official") or []:
+            official.add(d.lower())
+
+    all_names = {}
+    source_health = {"crtlog": {"health": "ok", "names": 0},
+                     "crtsh": {"health": "skipped", "names": 0}}
+    started = time.time()
+
+    crtsh_failures = 0
+    for i, brand in enumerate(brands, 1):
+        names, health = crtlog_brand(brand["token"], args.per_brand, args.max_pages, args.pause)
+        if health != "ok":
+            source_health["crtlog"]["health"] = health
+        for n, nb in names.items():
+            if n not in all_names or (nb and nb > (all_names[n] or 0)):
+                all_names[n] = nb
+        source_health["crtlog"]["names"] += len(names)
+        print("[%d/%d] crtlog %-14s %5d names (%s)" % (i, len(brands), brand["token"], len(names), health),
+              file=sys.stderr)
+        if not args.skip_crtsh and crtsh_failures < 3:
+            cnames, chealth = crtsh_brand(brand["token"])
+            if chealth != "ok":
+                source_health["crtsh"]["health"] = chealth
+                crtsh_failures += 1
+                if crtsh_failures == 3:
+                    print("crt.sh failed three times in a row, skipping it for the rest of this run",
+                          file=sys.stderr)
+            else:
+                crtsh_failures = 0
+            source_health["crtsh"]["names"] += len(cnames)
+            for n, nb in cnames.items():
+                if n not in all_names:
+                    all_names[n] = nb
+            time.sleep(args.pause)
+
+    # ---- matching ----
+    brand_tokens = [(b["token"].lower(), b) for b in brands]
+    matched = {}          # registrable domain -> (brand, lures, first_seen)
+    owned = set()
+    for name in all_names:
+        hit_brand = None
+        for token, brand in brand_tokens:
+            if token in name:
+                hit_brand = brand
+                break
+        if not hit_brand:
+            continue
+        reg = registrable(name)
+        if reg in official:
+            owned.add(reg)
+            continue
+        lures = [w for w in LURES if w in name]
+        if not lures:
+            continue
+        prev = matched.get(reg)
+        first = all_names.get(name)
+        if prev is None:
+            matched[reg] = (hit_brand, lures, first)
+        else:
+            b0, l0, f0 = prev
+            lures = sorted(set(l0) | set(lures))
+            if first and (f0 is None or first > f0):
+                first = f0
+            matched[reg] = (b0, lures, first)
+
+    matched = {k: v for k, v in matched.items() if k.count(".") >= 1 and not k.startswith(".")}
+    candidates = sorted(matched.items(), key=lambda kv: (kv[1][0]["token"], kv[0]))
+    print("names seen: %d | registrable: %d | brand+lure candidates: %d | brand-owned skipped: %d"
+          % (len(all_names), len({registrable(n) for n in all_names}), len(candidates), len(owned)),
+          file=sys.stderr)
+
+    # ---- enrichment ----
+    enrich = candidates[:args.enrich_limit]
+    results = {}
+
+    def work(item):
+        domain = item[0]
+        return domain, rdap_lookup(domain)
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for domain, rd in pool.map(work, enrich):
+            results[domain] = rd
+            print("  rdap %-40s %s" % (domain, (rd or {}).get("registered") or "-"), file=sys.stderr)
+
+    # names seen under each candidate domain, for the subdomains field
+    under = {}
+    for name in all_names:
+        reg = registrable(name)
+        if name != reg:
+            under.setdefault(reg, []).append(name)
+    for k in under:
+        under[k] = sorted(set(under[k]))[:15]
+
+    panels = {}
+    if not args.no_panel:
+        todo = [d for d, _ in enrich]
+        t0 = time.time()
+
+        def pwork(d):
+            return d, panel_for(d, under.get(d, []))
+
+        with ThreadPoolExecutor(max_workers=args.panel_workers) as pool:
+            for d, pnl in pool.map(pwork, todo):
+                panels[d] = pnl
+                print("  panel %-40s %s" % (d, "ok" if any(v is not None for v in pnl.values()) else "empty"),
+                      file=sys.stderr)
+        print("panel pass: %d domains in %.1fs" % (len(todo), time.time() - t0), file=sys.stderr)
+
+    entries = []
+    listed = review = dead = 0
+    for domain, (brand, lures, first) in enrich:
+        rd = results.get(domain) or {}
+        if not rd.get("ok") and rd.get("status") == 404:
+            dead += 1
+            continue
+        first_seen = None
+        if first:
+            try:
+                first_seen = dt.datetime.fromtimestamp(int(first), dt.timezone.utc).date().isoformat()
+            except (ValueError, OSError, OverflowError):
+                first_seen = None
+        entry = build_entry(domain, brand, lures, first_seen, rd if rd.get("ok") else None, None,
+                            panels.get(domain))
+        entries.append(entry)
+        if entry["state"] == "listed":
+            listed += 1
+        else:
+            review += 1
+
+    entries.sort(key=lambda e: (e["state"] != "listed", e["registered"] or "", e["domain"]))
+    entries = entries[:args.entry_limit]
+    listed = sum(1 for e in entries if e["state"] == "listed")
+    review = sum(1 for e in entries if e["state"] == "review")
+
+    now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+    payload = {
+        "version": 1,
+        "generated_at": now.isoformat(),
+        "what_this_is": (
+            "Domains that combine an Egyptian brand name with a payment or urgency word and "
+            "appeared in public certificate logs. Each row carries its evidence. listed means the "
+            "registration is inside the window; review means the evidence is incomplete. Nothing "
+            "here is a verdict of fraud."),
+        "counts": {"listed": listed, "review": review},
+        "funnel": {
+            "ct_names_seen": len(all_names),
+            "registrable_domains": len({registrable(n) for n in all_names}),
+            "brand_matched": len(matched) + len(owned),
+            "brand_plus_lure": len(matched),
+            "brand_owned_skipped": len(owned),
+            "enriched": len(enrich),
+            "not_registered": dead,
+            "listed": listed,
+            "review": review,
+            "cleared": 0,
+            "dead": dead,
+        },
+        "brands_covered": len(brands),
+        "source_health": source_health,
+        "entries": entries,
+        "families": [],
+    }
+
+    with open(args.out, "w", encoding="utf-8") as fh:
+        json.dump(payload, fh, ensure_ascii=False, separators=(",", ":"))
+    print("wrote %s in %.1fs: %d names, %d brand+lure, %d entries (%d listed / %d review)"
+          % (args.out, time.time() - started, payload["funnel"]["ct_names_seen"],
+             payload["funnel"]["brand_plus_lure"], len(entries), listed, review), file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()
