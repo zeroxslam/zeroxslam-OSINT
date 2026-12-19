@@ -504,7 +504,7 @@ def panel_for(domain, names_under, timeout=8):
     return panel
 
 
-def build_entry(domain, brand, lures, first_seen, rdap, hosting, panel=None):
+def build_entry(domain, brand, lures, first_seen, rdap, hosting, panel=None, matched_name=None):
     age_days = None
     registered = rdap.get("registered") if rdap else None
     if registered:
@@ -530,6 +530,7 @@ def build_entry(domain, brand, lures, first_seen, rdap, hosting, panel=None):
         "brand_token": brand["token"],
         "brand_match": "exact",
         "matched_in": "name",
+        "matched_name": matched_name or domain,
         "lures": lures[:6],
         "registered": registered,
         "age_days": age_days,
@@ -705,13 +706,13 @@ def main():
         prev = matched.get(reg)
         first = all_names.get(name)
         if prev is None:
-            matched[reg] = (hit_brand, lures, first)
+            matched[reg] = (hit_brand, lures, first, name)
         else:
-            b0, l0, f0 = prev
+            b0, l0, f0, n0 = prev
             lures = sorted(set(l0) | set(lures))
             if first and (f0 is None or first > f0):
                 first = f0
-            matched[reg] = (b0, lures, first)
+            matched[reg] = (b0, lures, first, n0)
 
     matched = {k: v for k, v in matched.items() if k.count(".") >= 1 and not k.startswith(".")}
     candidates = sorted(matched.items(), key=lambda kv: (kv[1][0]["token"], kv[0]))
@@ -758,7 +759,7 @@ def main():
 
     entries = []
     listed = review = dead = 0
-    for domain, (brand, lures, first) in enrich:
+    for domain, (brand, lures, first, matched_name) in enrich:
         rd = results.get(domain) or {}
         if not rd.get("ok") and rd.get("status") == 404:
             dead += 1
@@ -770,7 +771,7 @@ def main():
             except (ValueError, OSError, OverflowError):
                 first_seen = None
         entry = build_entry(domain, brand, lures, first_seen, rd if rd.get("ok") else None, None,
-                            panels.get(domain))
+                            panels.get(domain), matched_name)
         entries.append(entry)
         if entry["state"] == "listed":
             listed += 1
