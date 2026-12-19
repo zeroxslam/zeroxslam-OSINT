@@ -23,13 +23,11 @@ import json
 import os
 import queue
 import re
-import shutil
-import socket
-import subprocess
 import secrets
 import string
 import sys
 import threading
+import concurrent.futures
 import time
 import tkinter as tk
 import unicodedata
@@ -56,11 +54,6 @@ VERSION = "1.0.0"
 MODE_LABELS = {"username": "Username lookup", "name": "Name search",
                "ip": "IP", "domain": "Domain", "email": "Email", "phone": "Phone"}
 FONT = "Segoe UI"
-
-# How many sites data.json holds. It is filled in when the file is loaded, and
-# every label that used to say "481" reads it instead, so the number in the
-# text always matches the list the scan actually ran on.
-SITE_COUNT = 481
 
 # ---------------------------------------------------------------------
 # TEXT SCALE  |  every font size in the app goes through ui_px(), so one
@@ -259,9 +252,7 @@ def apply_scale(value):
         except Exception:
             pass
 
-THREADS_MIN = 5
-THREADS_MAX = 200
-DEFAULT_THREADS = 120
+DEFAULT_THREADS = 10
 
 # ---- palette (black theme, one accent colour) ----
 BG = "#08090c"
@@ -302,7 +293,6 @@ STATUS = {
     "not found": ("Not found",                    MUTED),
     "invalid":   ("Invalid username format",      MUTED),
     "error":     ("Blocked / unverified",         AMBER),
-    "unknown":   ("Unknown - site not verified",  AMBER),
     "manual":    ("Not checked - open to verify", AMBER),
 }
 
@@ -459,12 +449,9 @@ NAME_REQUEST_TIMEOUT = 25
 NAME_VERIFY_TIMEOUT = 12
 NAME_LIMIT_DEFAULT = 15          # accounts per platform
 NAME_MAX_LIMIT = 50
-NAME_PLATFORM_QUERY_BUDGET = 63  # engine queries per platform: every spelling and shape
-                                 # (the run his own recording shows made 63 per platform)
+NAME_PLATFORM_QUERY_BUDGET = 36  # engine queries per platform: every spelling and shape
 NAME_PAGES_PER_SHAPE = 3         # page 1, plus two more on the three best shapes
 NAME_DIRECT_MAX = 8              # handles read one by one on the platform's own page
-NAME_SOURCE_RETRY = 3            # attempts on one source query before it is called refused
-NAME_SOURCE_RETRY_WAIT = 2.0     # seconds before the second attempt, doubled for the third
 
 # ---- optional proxy pool for the engine queries -----------------------
 # Off unless a pool is loaded: an empty pool leaves every request exactly as
@@ -549,10 +536,6 @@ NAME_PLATFORMS = {
             "the link you followed may be broken",
         ),
         "wall": ("log in", "login", "sign up", "create an account"),
-        # Instagram answers a handle it cannot resolve with the same logged-out
-        # shell it answers a plain request, so a clean "no account" from it is
-        # not evidence: it reads as blocked/unverified, never as "not found".
-        "blocked_is_unverified": True,
     },
     "facebook": {
         "site": "facebook.com",
@@ -622,42 +605,6 @@ NAME_ORDER = [
     ("x", "X"),
 ]
 
-# The sites he asked for, added to the name search. Each one is a profile URL
-# with {handle} in it, so the same check-links path works on it unchanged.
-# The "not found" and "wall" strings are the generic ones: when a page says
-# none of them the row says "could not tell", never "no account".
-NAME_GENERIC_NOT_FOUND = (
-    "page not found", "404 not found", "couldn't find", "could not find",
-    "could not be found", "doesn't exist", "does not exist", "user not found",
-    "no longer available", "sorry, this page", "profile not found",
-)
-NAME_GENERIC_WALL = ("log in", "login", "sign up", "signup", "create an account",
-                     "join now", "captcha", "are you a robot")
-NAME_EXTRA_PLATFORMS = {
-    "tiktok": ("TikTok", "tiktok.com", ("tiktok.com",), "https://www.tiktok.com/@{handle}"),
-    "reddit": ("Reddit", "reddit.com", ("reddit.com",), "https://www.reddit.com/user/{handle}"),
-    "pinterest": ("Pinterest", "pinterest.com", ("pinterest.com",), "https://www.pinterest.com/{handle}/"),
-    "linkedin": ("LinkedIn", "linkedin.com", ("linkedin.com",), "https://www.linkedin.com/in/{handle}"),
-    "github": ("GitHub", "github.com", ("github.com",), "https://github.com/{handle}"),
-    "twitch": ("Twitch", "twitch.tv", ("twitch.tv",), "https://www.twitch.tv/{handle}"),
-    "medium": ("Medium", "medium.com", ("medium.com",), "https://medium.com/@{handle}"),
-    "vk": ("VK", "vk.com", ("vk.com",), "https://vk.com/{handle}"),
-    "threads": ("Threads", "threads.net", ("threads.net",), "https://www.threads.net/@{handle}"),
-    "tumblr": ("Tumblr", "tumblr.com", ("tumblr.com",), "https://{handle}.tumblr.com"),
-    "flickr": ("Flickr", "flickr.com", ("flickr.com",), "https://www.flickr.com/people/{handle}"),
-    "behance": ("Behance", "behance.net", ("behance.net",), "https://www.behance.net/{handle}"),
-    "dribbble": ("Dribbble", "dribbble.com", ("dribbble.com",), "https://dribbble.com/{handle}"),
-    "soundcloud": ("SoundCloud", "soundcloud.com", ("soundcloud.com",), "https://soundcloud.com/{handle}"),
-    "steam": ("Steam", "steamcommunity.com", ("steamcommunity.com",), "https://steamcommunity.com/id/{handle}"),
-    "gitlab": ("GitLab", "gitlab.com", ("gitlab.com",), "https://gitlab.com/{handle}"),
-    "goodreads": ("Goodreads", "goodreads.com", ("goodreads.com",), "https://www.goodreads.com/{handle}"),
-}
-for _key, (_label, _site, _hosts, _url) in NAME_EXTRA_PLATFORMS.items():
-    NAME_PLATFORMS[_key] = {"site": _site, "hosts": _hosts, "url": _url,
-                            "reserved": set(), "not_found": NAME_GENERIC_NOT_FOUND,
-                            "wall": NAME_GENERIC_WALL}
-    NAME_ORDER.append((_key, _label))
-
 NAME_CHALLENGE_MARKERS = (
     "captcha", "unusual traffic", "verify you are human", "are you a robot",
     "challenge-form", "b_captcha", "please complete the following challenge",
@@ -667,7 +614,7 @@ NAME_HANDLE_RE = re.compile(r"^[A-Za-z0-9._]{1,50}$")
 
 
 # =====================================================================
-# MERGED PASS  (display name -> candidate usernames -> every site in data.json)
+# MERGED PASS  (display name -> candidate usernames -> the 481 sites)
 # ---------------------------------------------------------------------
 # The Bing pass above finds accounts that carry the display name. It
 # misses everyone who uses a username instead. So the same display name
@@ -685,8 +632,7 @@ NAME_HANDLE_RE = re.compile(r"^[A-Za-z0-9._]{1,50}$")
 NAME_CAND_DEFAULT = 6            # usernames tried per name, out of the box
 NAME_CAND_MAX = 12
 NAME_CAND_MIN = 1
-SITE_HDR_IDLE = ("USERNAME CHECK  |  the same name as usernames, on the tool's %d sites"
-                 % SITE_COUNT)
+SITE_HDR_IDLE = "USERNAME CHECK  |  the same name as usernames, on the tool's 481 sites"
 
 # Arabic -> Latin. The first spelling of each letter is the default one.
 AR_LETTERS = {
@@ -777,127 +723,6 @@ def name_has_arabic(text):
     return bool(AR_RANGE.search(text or ""))
 
 
-# ---- what earlier searches of the same name already confirmed ----------
-# One small JSON file next to the app: no browser, no database, no big data.
-# A search merges its rows into it and reports the union, so repeating a name
-# gives the same count instead of whatever one engine returned this minute.
-NAME_CACHE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "name_cache.json")
-
-
-def name_cache_load():
-    try:
-        with open(NAME_CACHE_PATH, "r", encoding="utf-8") as fh:
-            data = json.load(fh)
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
-
-
-def name_cache_save(data):
-    tmp = NAME_CACHE_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(data, fh, ensure_ascii=False, indent=0, sort_keys=True)
-    os.replace(tmp, NAME_CACHE_PATH)
-
-
-def name_check_rank(value):
-    value = value or ""
-    if value.startswith("OK"):
-        return 3
-    if value.startswith("reachable"):
-        return 2
-    return 1 if value else 0
-
-
-def name_strongest_check(old, new):
-    """A page that was read once stays read: a later login wall is not a downgrade."""
-    return old if name_check_rank(old) >= name_check_rank(new) else new
-
-
-NAME_JUNK_NAMES = {"login", "log in", "sign up", "signup", "sign in", "instagram",
-                   "facebook", "profile", "home", "-", ""}
-
-
-def name_row_named(searched, row):
-    """Does the row's own name or listing carry the searched name?"""
-    shown = str(row.get("name") or "")
-    handle = str(row.get("handle") or "")
-    # a page that only answered with "Login" or "Instagram" did not tell us a
-    # name at all: then the handle alone has to carry the searched name
-    if shown.strip().lower() in NAME_JUNK_NAMES:
-        try:
-            words = [w for w in name_fold(searched).split() if len(w) > 2]
-            flat = name_fold(handle.replace(".", " ").replace("_", " "))
-            return bool(words) and all(w in flat for w in words)
-        except Exception:
-            return False
-    try:
-        if name_carries_query(searched, shown, handle):
-            return True
-    except Exception:
-        pass
-    try:
-        if name_display_matches(searched, shown, handle) is not False and shown.strip():
-            return True
-    except Exception:
-        pass
-    try:
-        want = name_fold(searched)
-        got = name_fold(shown + " " + handle.replace(".", " ").replace("_", " "))
-        if want and want in got:
-            return True
-        words = [w for w in want.split() if len(w) > 2]
-        return bool(words) and all(w in got for w in words)
-    except Exception:
-        return False
-
-
-def name_cache_merge(platform, searched, rows):
-    data = name_cache_load()
-    key = "%s|%s" % (platform, name_fold(searched))
-    bucket = data.get(key) or {"handles": {}, "updated": ""}
-    known = bucket.get("handles") or {}
-
-    kept = []
-    for row in rows:
-        check = str(row.get("check") or "")
-        # a login wall is not proof the page is this name: only keep it when
-        # the listing itself carries the name
-        if check.startswith("reachable") and not name_row_named(searched, row):
-            continue
-        kept.append(row)
-    rows = kept
-
-    present = set()
-    for row in rows:
-        handle = str(row.get("canonical") or row.get("handle") or "").lower()
-        present.add(handle)
-        entry = known.get(handle) or {}
-        row["check"] = name_strongest_check(entry.get("check"), row.get("check"))
-        known[handle] = {"name": row.get("name") or entry.get("name") or "",
-                         "url": row.get("url") or entry.get("url") or "",
-                         "check": row.get("check") or "",
-                         "sources": entry.get("sources") or []}
-
-    for handle, entry in known.items():
-        if handle in present or not entry.get("url"):
-            continue
-        if not name_row_named(searched, entry):
-            continue
-        rows.append({"platform": platform,
-                     "name": entry.get("name") or handle,
-                     "handle": handle, "url": entry["url"],
-                     "check": entry.get("check") or "",
-                     "engine": "confirmed by an earlier search of this name",
-                     "sources": entry.get("sources") or []})
-
-    bucket["handles"] = known
-    bucket["updated"] = time.strftime("%Y-%m-%dT%H:%M:%S")
-    data[key] = bucket
-    name_cache_save(data)
-    return name_sort_rows(rows) if rows else rows
-
-
 def name_fold(text):
     """Lowercase, strip diacritics and Arabic tatweel, keep letters and digits."""
     text = (text or "").strip().lower()
@@ -972,56 +797,6 @@ def name_latin_forms(word):
             if swapped != candidate and swapped not in forms:
                 forms.append(swapped)
     return forms[:4]
-
-
-GEN_YEARS = [str(y) for y in range(1990, 2011)]
-GEN_ENDINGS = ["1", "7", "700", "123", "_", "official", "x", "eg", "2026"]
-
-
-def name_generate(display_name):
-    """Every handle worth trying for one name, in the order he asked for.
-
-    Joined first (eyadhassan), then the separators (eyad.hassan, eyad_hassan,
-    eyad-hassan), then the two usual years (eyadhassan19, eyadhassan2000),
-    then every year 1990-2010, then the common endings. An Arabic name also
-    gets its other Latin spellings (اياد -> eyad, iyad, ayad) in every shape.
-    Nothing is guessed about the person: these are shapes of the same name.
-    """
-    raw = re.split(r"[^0-9A-Za-z\u0600-\u06FF]+", name_fold(display_name))
-    words = [w for w in raw if w]
-    if not words:
-        return []
-    forms = [name_latin_forms(w) or [w] for w in words]
-    base = [f[0] for f in forms]
-    spellings = [base]
-    for index, options in enumerate(forms):
-        for alt in options[1:]:
-            other = list(base)
-            other[index] = alt
-            if other not in spellings:
-                spellings.append(other)
-
-    out = []
-
-    def add(value):
-        value = re.sub(r"[^a-z0-9._-]", "", (value or "").lower()).strip("._-")
-        if 2 <= len(value) <= 30 and value not in out:
-            out.append(value)
-
-    for spelling in spellings:
-        add("".join(spelling))
-        add(".".join(spelling))
-        add("_".join(spelling))
-        add("-".join(spelling))
-    for spelling in spellings:
-        joined = "".join(spelling)
-        add(joined + "19")
-        add(joined + "2000")
-    for year in GEN_YEARS:
-        add("".join(base) + year)
-    for ending in GEN_ENDINGS:
-        add("".join(base) + ending)
-    return out[:80]
 
 
 def name_candidates(display_name, limit=NAME_CAND_DEFAULT):
@@ -1234,16 +1009,13 @@ def name_check_candidate(candidate, sites, stop_event=None, threads=DEFAULT_THRE
 # which source ignored it.
 # =====================================================================
 
-# The sources that honour site: are asked first: a site: query is what turns a
-# name into a profile URL. Serper answers with plain words only (its free plan
-# refuses site: and quoted phrases), so it goes last and gets what is left
-# instead of spending the budget before the others are asked.
-NAME_SOURCES = ("duckduckgo", "yahoo", "bing", "brave", "mojeek", "yandex",
-                "startpage", "serper")
-NAME_SOURCE_LABEL = {"serper": "Serper (Google)", "duckduckgo": "DuckDuckGo", "yahoo": "Yahoo",
-                     "brave": "Brave", "mojeek": "Mojeek", "bing": "Bing",
-                     "yandex": "Yandex", "startpage": "Startpage"}
+NAME_SOURCES = ("duckduckgo", "yahoo", "brave", "mojeek", "bing", "yandex", "startpage")
+NAME_SOURCE_LABEL = {"duckduckgo": "DuckDuckGo", "yahoo": "Yahoo", "brave": "Brave",
+                     "mojeek": "Mojeek", "bing": "Bing", "yandex": "Yandex",
+                     "startpage": "Startpage"}
 NAME_SOURCE_DELAY = 1.5                  # seconds between two sources, same platform
+NAME_ENGINE_WORKERS = 6                  # engine questions asked at the same time
+NAME_ENGINE_DEADLINE = 30.0              # seconds; one slow engine cannot hold the run
 NAME_DDG_URL = "https://html.duckduckgo.com/html/"
 NAME_DDG_LITE = "https://lite.duckduckgo.com/lite/"
 NAME_DDG_ANOMALY = (
@@ -1633,86 +1405,6 @@ def name_yandex_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
     return items
 
 
-SERPER_URL = "https://google.serper.dev/search"
-SERPER_KEY_FILE = Path(__file__).resolve().parent / "serper.key"
-
-
-def name_serper_key():
-    """The Serper key: environment first, then serper.key beside the app, then
-    ~/.zeroxslam/serper.key. A key is never written into the report or the log."""
-    key = (os.environ.get("SERPER_API_KEY") or "").strip()
-    if key:
-        return key
-    for path in (SERPER_KEY_FILE, Path.home() / ".zeroxslam" / "serper.key"):
-        try:
-            text = path.read_text(encoding="utf-8").strip()
-        except OSError:
-            continue
-        if text:
-            return text.splitlines()[0].strip()
-    return ""
-
-
-SERPER_SITE_RE = re.compile(r"\bsite:\s*([\w.-]+)", re.I)
-SERPER_OPERATOR_RE = re.compile(r"\b(?:inurl|intitle|allintext|allintitle|intext|filetype):\s*", re.I)
-
-
-def name_serper_query(query):
-    """Free Serper accounts reject several Google operators - site: answers
-    "Query pattern not allowed for free accounts", and quoted phrases are
-    refused the same way. The plain words do the same job here: Google still
-    puts that site's pages on top, and the caller keeps only links that sit on
-    the platform it asked about, so nothing off-site can leak into a result."""
-    def swap(match):
-        host = match.group(1).lower()
-        word = host.split(".")[0]
-        if word in ("www", "m", "web"):
-            parts = host.split(".")
-            word = parts[-2] if len(parts) > 1 else host
-        return word
-    query = SERPER_SITE_RE.sub(swap, query)
-    query = SERPER_OPERATOR_RE.sub("", query)
-    query = query.replace('"', " ").replace("'", " ")
-    return " ".join(query.split())
-
-
-def name_serper_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
-    """Google results through the Serper API. One query is one credit; the free
-    account starts with 2,500 of them. This is the source that answers when the
-    scraped engines refuse, so it is asked first."""
-    key = name_serper_key()
-    if not key:
-        raise NameBlocked("Serper: مفيش مفتاح API (SERPER_API_KEY أو serper.key)")
-    payload = {"q": name_serper_query(query), "num": 20}
-    if page:
-        payload["page"] = page + 1
-    try:
-        response = requests.post(
-            SERPER_URL, data=json.dumps(payload),
-            headers={"X-API-KEY": key, "Content-Type": "application/json"},
-            timeout=timeout)
-    except requests.RequestException as exc:
-        raise NameBlocked("Serper: الشبكة رفضت الطلب (%s)" % type(exc).__name__)
-    if response.status_code == 403:
-        raise NameBlocked("Serper: المفتاح مرفوض (HTTP 403)")
-    if response.status_code == 429:
-        raise NameBlocked("Serper: الكوتة خلصت (HTTP 429)")
-    if response.status_code >= 400:
-        raise NameBlocked("Serper answered HTTP %s" % response.status_code)
-    try:
-        data = response.json()
-    except ValueError:
-        raise NameBlocked("Serper answered with something that is not JSON")
-    items = []
-    for hit in data.get("organic") or []:
-        url = (hit.get("link") or "").strip()
-        if not url.startswith("http"):
-            continue
-        items.append({"title": hit.get("title") or "", "url": url,
-                      "snippet": hit.get("snippet") or ""})
-    return items
-
-
 def name_startpage_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
     url = NAME_STARTPAGE_URL + urllib.parse.quote(query)
     if page:
@@ -1728,32 +1420,6 @@ def name_startpage_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
     return items
 
 
-def name_ask_source(source, platform, name, query=None, page=0, proxy=None, stop=None):
-    """Ask one source one query until it answers or its budget is spent.
-
-    An engine that refuses once often answers a moment later, and a source set
-    that changes between two runs of the same name is what makes the count
-    change with it. Only a spent budget counts as a refusal.
-
-    Returns (items, refusal, tries); items is None when the budget was spent.
-    """
-    refusal, tries = None, 0
-    for attempt in range(NAME_SOURCE_RETRY):
-        if attempt:
-            time.sleep(NAME_SOURCE_RETRY_WAIT * attempt)
-            if stop is not None and stop():
-                return None, refusal, tries
-        tries += 1
-        try:
-            return name_source_search(source, platform, name, query=query,
-                                      page=page, proxy=proxy), None, tries
-        except NameBlocked as exc:
-            refusal = exc
-        except Exception as exc:
-            refusal = exc
-    return None, refusal, tries
-
-
 def name_source_search(source, platform, name, query=None, page=0, proxy=None):
     """Run one query on one source. Raises NameBlocked on a refusal.
 
@@ -1764,8 +1430,6 @@ def name_source_search(source, platform, name, query=None, page=0, proxy=None):
     _name_proxy_current = proxy
     if query is None:
         query = name_query_for(platform, name)
-    if source == "serper":
-        return name_serper_search(query, page=page)
     if source == "duckduckgo":
         return name_ddg_search(query, page=page)
     if source == "yahoo":
@@ -2836,6 +2500,12 @@ def name_bing_search(query, timeout=NAME_REQUEST_TIMEOUT, count=30, page=0):
     return name_parse_html(body)
 
 
+def name_handle_query(platform, handle):
+    """site:<platform> inurl:<handle> - finds a profile whose handle is the name."""
+    cfg = NAME_PLATFORMS[platform]
+    return 'site:%s inurl:%s' % (cfg["site"], handle)
+
+
 def name_query_for(platform, name):
     cfg = NAME_PLATFORMS[platform]
     clean_name = name.replace('"', " ").strip()
@@ -3074,17 +2744,12 @@ def name_dedupe_key(platform, row):
     return handle
 
 
-def name_rows_for_platform(platform, items, limit, name="", rejected=None,
-                           candidates=None):
+def name_rows_for_platform(platform, items, limit, name="", rejected=None):
     """Pick the results that really are profile pages on this platform.
 
     A result that sits on the platform but does not carry the searched name is
     not reported; when `rejected` is a list it is collected there, so the
     caller can say how many pages were looked at and thrown out.
-
-    A result that is not a profile page at all but names a handle is not a row:
-    no profile URL was seen for it. It goes to `candidates` with the page that
-    named it, so the handle can be shown as unconfirmed without inventing a URL.
     """
     cfg = NAME_PLATFORMS[platform]
     found, seen = [], set()
@@ -3094,29 +2759,10 @@ def name_rows_for_platform(platform, items, limit, name="", rejected=None,
             continue
         handle = name_handle_from_url(url, platform)
         if not handle:
-            # A row may only come from a profile URL that was actually seen.
-            # Building one out of the title or the snippet reports an account
-            # nobody showed us, so the result never becomes a row. The handle it
-            # names is still worth showing: it goes to `candidates` with the
-            # page that named it, and with no profile URL of its own.
-            if candidates is not None:
-                title = item.get("title", "") or ""
-                snippet = item.get("snippet", "") or ""
-                named = name_handle_from_text(title) or name_handle_from_text(snippet)
-                # a bare number is a year or a date the title happened to carry,
-                # never a handle: a handle has a letter in it
-                if named and len(named) >= 3 and re.search(r"[A-Za-z]", named) \
-                        and name_carries_query(name, title, snippet, named):
-                    candidates.append({
-                        "platform": platform,
-                        "handle": named,
-                        "name": name_display_from_title(title, named),
-                        "source_url": url,
-                        "source_title": title.strip(),
-                    })
-            if rejected is not None:
-                rejected.append({"platform": platform, "url": url})
-            continue
+            handle = name_handle_from_text(item["title"]) or name_handle_from_text(item["snippet"])
+            if not handle:
+                continue
+            url = cfg["url"].format(handle=handle)
         if not name_carries_query(name, item.get("title", ""), item.get("snippet", ""), handle):
             if rejected is not None:
                 rejected.append({"platform": platform, "handle": handle, "url": url})
@@ -3161,494 +2807,6 @@ def name_verify_link(url, platform, timeout=NAME_VERIFY_TIMEOUT):
 
 
 
-def name_stable_platform(platform, name, limit, verify=True, candidates=NAME_CAND_DEFAULT,
-                     emit=None, stop=None, dead_sources=None, refusals=None,
-                     signatures=None):
-    """The one platform search: the app's name tab and name_run.py both run this.
-
-    Ask every source, with every spelling and query shape, then keep the hits
-    that resolve. A source that refuses is asked again until its budget is
-    spent, and one that still refuses is named in stats["missing"], so a run
-    never reports a smaller number as if it were the whole answer.
-
-    Returns (rows, source_label, state, detail, stats) where state is one of
-    accounts / no_profile / ignored / refused / unknown / stopped, and stats
-    counts what was asked and what came back.
-    """
-    emit = emit or (lambda *_a: None)
-    stop = stop or (lambda: False)
-    dead_sources = set() if dead_sources is None else dead_sources
-    refusals = [] if refusals is None else refusals
-    signatures = {} if signatures is None else signatures
-    site = NAME_PLATFORMS[platform]["site"]
-    spellings = name_query_names(name)
-    rows, seen = [], set()
-    answered, ignored = [], []
-    source_used = []
-    handles_seen, named_seen = set(), set()
-    stats = {"queries": 0, "answers": 0, "refused": 0, "results": 0,
-             "on_site": 0, "handles": 0, "matched": 0, "name_missed": 0,
-             "direct": 0, "direct_missing": 0, "dropped": 0, "found": 0,
-             "spellings": len(spellings)}
-    last_query = [0.0]
-
-    def stopping():
-        return stop()
-
-    def pause():
-        """Space engine queries out; Stop interrupts the wait."""
-        wait = NAME_SOURCE_DELAY - (time.time() - last_query[0])
-        last_query[0] = time.time()
-        while wait > 0:
-            if stopping():
-                return
-            time.sleep(min(0.1, wait))
-            wait -= 0.1
-
-    # ---- Facebook's own name directory, before any engine
-    # facebook.com/public/<First-Last> is Facebook's own list of accounts
-    # carrying that name, and it answers without a login. It is asked first
-    # because it is the only route that finds accounts whose handle has
-    # nothing to do with their name, which is most real people. Each
-    # listing is read on its own page, so a row says whether the page was
-    # read or only listed.
-    directory_rows, directory_note = [], ""
-    if platform == "facebook":
-        directory = name_facebook_public(name)
-        directory_note = directory.get("detail") or ""
-        stats["directory"] = len(directory.get("people") or [])
-        for person in directory.get("people") or []:
-            if stopping():
-                return [], "", "stopped", "", stats
-            if person.get("match") is False:
-                stats["name_missed"] += 1
-                continue
-            key = name_dedupe_key(platform, {"handle": person["handle"],
-                                             "url": person["url"]})
-            if key in seen:
-                continue
-            if len(rows) >= limit:
-                break
-            seen.add(key)
-            handles_seen.add(key)
-            named_seen.add(key)
-            if person.get("read") == "found":
-                engine = "Facebook's own name directory, page read"
-                check = "OK"
-            else:
-                engine = ("Facebook's own name directory (the page itself answers "
-                          "with a login wall)")
-                check = "reachable (login wall)"
-            row = {"platform": platform,
-                   "name": person.get("name") or person["handle"],
-                   "handle": person["handle"], "url": person["url"],
-                   "check": check, "engine": engine,
-                   "name_match": person.get("match")}
-            rows.append(row)
-            directory_rows.append(row)
-        stats["matched"] = len(named_seen)
-        stats["handles"] = len(handles_seen)
-        stats["name_missed"] = len(handles_seen - named_seen)
-
-    # ---- every spelling, every query shape, every source, more than one page
-    for spelling in spellings:
-        for shape_index, query in enumerate(name_query_shapes(platform, spelling)):
-            if stopping():
-                return [], "", "stopped", "", stats
-            if stats["queries"] >= NAME_PLATFORM_QUERY_BUDGET or len(rows) >= limit:
-                break
-            pages = NAME_PAGES_PER_SHAPE if shape_index < 3 else 1
-            for source in NAME_SOURCES:
-                if source in dead_sources:
-                    continue                  # it refused earlier in this run
-                label = NAME_SOURCE_LABEL[source]
-                for page in range(pages):
-                    if stopping():
-                        return [], "", "stopped", "", stats
-                    if stats["queries"] >= NAME_PLATFORM_QUERY_BUDGET or len(rows) >= limit:
-                        break
-                    pause()
-                    stats["queries"] += 1
-                    proxy = name_pool_proxy()
-                    if proxy:
-                        stats["proxy_queries"] = stats.get("proxy_queries", 0) + 1
-                    items, refusal, tries = name_ask_source(
-                        source, platform, name, query=query, page=page,
-                        proxy=proxy, stop=stopping)
-                    stats["tries"] = stats.get("tries", 0) + tries
-                    if refusal is not None:
-                        stats["refused"] += 1
-                        if label in (stats.get("ok") or []):
-                            # it answered earlier, so it is not a refusal:
-                            # it stopped answering part way through
-                            if label not in stats.setdefault("flaky", []):
-                                stats["flaky"].append(label)
-                        elif label not in stats.setdefault("dead", []):
-                            stats["dead"].append(label)
-                        # a source that used up its budget is named, so the
-                        # number is never shown as if every source answered
-                        if label not in stats.setdefault("missing", []):
-                            stats["missing"].append(label)
-                        if proxy:
-                            name_drop_proxy(proxy)
-                            stats["proxy_dead"] = stats.get("proxy_dead", 0) + 1
-                            continue        # the engine may answer on another exit
-                        dead_sources.add(source)
-                        refusals.append(
-                            "%s refused after %d attempt(s): %s" % (label, tries, refusal))
-                        break
-                    if not items:
-                        if page == 0 and label not in answered:
-                            answered.append(label)
-                        break                     # nothing to page through
-                    stats["answers"] += 1
-                    stats["results"] += len(items)
-
-                    # did this source honour the site: filter? a degraded answer
-                    # repeats the same generic page and none of it is on the site
-                    signature = tuple(sorted(item["url"] for item in items)[:5])
-                    repeated = [other for other, seen_sig in signatures.get(source, {}).items()
-                                if seen_sig == signature]
-                    signatures.setdefault(source, {})[query] = signature
-                    on_site = [item for item in items
-                               if name_on_platform(item["url"], NAME_PLATFORMS[platform])]
-                    if not on_site:
-                        note = ("%s answered %d result(s), none from %s%s"
-                                % (label, len(items), site,
-                                   " (same page as %s)" % repeated[0] if repeated else ""))
-                        if note not in ignored:
-                            ignored.append(note)
-                        continue
-                    stats["on_site"] += len(on_site)
-                    if label not in answered:
-                        answered.append(label)
-                    if label not in source_used:
-                        source_used.append(label)
-                    if label not in stats.setdefault("ok", []):
-                        stats["ok"].append(label)
-
-                    rejected = []
-                    cands = []
-                    for found in name_rows_for_platform(platform, items, limit, name,
-                                                        rejected=rejected,
-                                                        candidates=cands):
-                        key = name_dedupe_key(platform, found)
-                        handles_seen.add(key)
-                        named_seen.add(key)
-                        if key in seen:
-                            continue
-                        seen.add(key)
-                        rows.append(found)
-                        if len(rows) >= limit:
-                            break
-                    for missed in rejected:
-                        handles_seen.add(name_dedupe_key(platform, missed))
-                    # a handle already confirmed as a row is not a candidate,
-                    # and one page naming it twice is still one candidate
-                    fresh, cand_keys = [], set()
-                    for cand in cands:
-                        key = cand["handle"].lower()
-                        if key in seen or key in cand_keys:
-                            continue
-                        cand_keys.add(key)
-                        fresh.append(cand)
-                    if fresh:
-                        emit(("candidates", (platform, fresh)))
-                    stats["candidates"] = stats.get("candidates", 0) + len(fresh)
-                    stats["handles"] = len(handles_seen)
-                    stats["matched"] = len(named_seen)
-                    stats["name_missed"] = len(handles_seen - named_seen)
-                    if len(rows) >= limit:
-                        break
-            if stats["queries"] >= NAME_PLATFORM_QUERY_BUDGET or len(rows) >= limit:
-                break
-
-    if rows and verify:
-        kept = []
-        ig_pages = {"blocked": False, "found": 0, "missed": 0}
-        for position, row in enumerate(rows, start=1):
-            if stopping():
-                return [], "", "stopped", "", stats
-            if row.get("check"):
-                # already read on the platform itself: the directory stage
-                # opened this page, so it is not fetched a second time
-                kept.append(row)
-                continue
-            emit(("checking", (platform, position, len(rows))))
-            if platform == "facebook":
-                verdict = name_fb_check_row(name, row)
-                check = verdict["check"]
-                if verdict.get("name"):
-                    row["name"] = verdict["name"]
-                if verdict.get("canonical"):
-                    row["canonical"] = verdict["canonical"]
-                if verdict.get("detail"):
-                    row["detail"] = verdict["detail"]
-            elif platform == "instagram" and not ig_pages["blocked"]:
-                # the page's own name is better evidence than the engine's
-                # snippet, and it says which handle the account really uses
-                page = name_ig_page(row["handle"])
-                if page["state"] == "rate":
-                    ig_pages["blocked"] = True
-                    check = name_verify_link(row["url"], platform)
-                elif page["state"] == "found":
-                    check = "OK"
-                    ig_pages["found"] += 1
-                    shared = name_display_matches(name, page["name"], row.get("handle") or "")
-                    row["name_match"] = shared
-                    if shared is not False:
-                        row["name"] = page["name"]
-                    # a page whose display name is shorter than the searched
-                    # name still keeps the row: the engine found the whole
-                    # name on the page itself, which is what let it in
-                elif page["state"] == "missing":
-                    check = "dead (HTTP 404)"
-                elif page["state"] == "nameless":
-                    # an empty page is not proof the account is gone: the
-                    # row keeps the engine's evidence and says what the page
-                    # itself showed
-                    ig_pages["missed"] += 1
-                    check = "reachable (no name on the page)"
-                    if ig_pages["missed"] >= 3 and not ig_pages["found"]:
-                        ig_pages["blocked"] = True
-                else:
-                    check = name_verify_link(row["url"], platform)
-            else:
-                check = name_verify_link(row["url"], platform)
-            emit(("check", (platform, row["handle"], check)))
-            row["check"] = check
-            if check.startswith("dead"):
-                stats["dropped"] += 1
-                emit(("drop", (platform, row["handle"], check)))
-                continue
-            kept.append(row)
-        rows = kept
-        # two spellings of one account must not be listed twice: the page's
-        # own handle is the account, so it is the dedupe key when known
-        deduped, used_keys = [], set()
-        for row in rows:
-            canonical = str(row.get("canonical") or "").strip().lower()
-            key = ("canon:" + canonical) if canonical else name_dedupe_key(platform, row)
-            if key in used_keys:
-                continue
-            used_keys.add(key)
-            deduped.append(row)
-        rows = deduped
-    stats["found"] = len(rows)
-    stats["checked"] = len(handles_seen)
-
-    # ---- the platform's own pages, one handle at a time
-    # This runs whenever the search left room, not only when every source
-    # refused: these are the rows read from the platform itself, and an
-    # engine that answered with two results has not finished the platform.
-    direct_rows, direct_missing, direct_unknown = [], 0, []
-    direct_keys = set()
-    archive_checked, archive_note = 0, ""
-    if len(rows) < limit:
-        handles = name_candidates(name, candidates)[:NAME_DIRECT_MAX]
-
-        def keep(entry, shown_name):
-            """Keep a page only when its own name carries the searched name."""
-            shared = name_display_matches(name, shown_name, entry.get("handle") or "")
-            if shared is False:
-                stats["name_missed"] += 1
-                return False
-            entry["name_match"] = shared
-            direct_rows.append(entry)
-            return True
-
-        for position, handle in enumerate(handles, start=1):
-            if stopping():
-                return [], "", "stopped", "", stats
-            if len(rows) + len(direct_rows) >= limit:
-                break
-            emit(("direct", (platform, handle, position, len(handles))))
-            stats["direct"] += 1
-            direct_keys.add(handle.lower())
-
-            # a live read first, when the platform has a route that answers
-            fb_page_state = ""
-            if platform == "facebook":
-                page = name_facebook_plugin(handle)
-                if page["state"] == "found" and keep({
-                        "platform": platform,
-                        "name": page.get("name") or handle,
-                        "handle": handle, "url": page["url"],
-                        "check": "OK",
-                        "engine": "live Facebook page via the public page plugin",
-                        "name_match": None}, page.get("name")):
-                    continue
-                # the page itself, read the way a browser reads it: it often
-                # shows the account's own name, and its landing URL says
-                # which account an old vanity handle now points at
-                own = name_fb_page(handle)
-                fb_page_state = own["state"]
-                if own["state"] == "found":
-                    if keep({"platform": platform,
-                             "name": own.get("name") or handle,
-                             "handle": handle, "url": own["url"],
-                             "check": "OK", "canonical": own.get("canonical"),
-                             "engine": "live Facebook page",
-                             "name_match": None}, own.get("name")):
-                        continue
-                    continue        # the page names someone else
-                if own["state"] == "missing":
-                    direct_missing += 1
-                    continue
-
-            if platform == "instagram":
-                # the account's own page first: it answers with the name the
-                # account shows, which is what decides a guessed handle
-                own = name_ig_page(handle)
-                if own["state"] == "found":
-                    if keep({"platform": platform,
-                             "name": own.get("name") or handle,
-                             "handle": own.get("handle") or handle,
-                             "url": own["url"], "check": "OK",
-                             "canonical": own.get("handle"),
-                             "engine": "live Instagram page, name read from the page",
-                             "name_match": None}, own.get("name")):
-                        continue
-                    continue        # the page names someone else
-                live = name_dumpor_profile(handle)
-                if live["state"] == "found":
-                    extra = ("  |  %s followers" % live["followers"]) if live.get("followers") else ""
-                    if keep({"platform": platform,
-                             "name": live.get("name") or handle,
-                             "handle": handle, "url": live["url"],
-                             "check": "OK",
-                             "engine": "live Instagram profile via dumpor mirror%s" % extra,
-                             "name_match": None}, live.get("name")):
-                        continue
-                # a second mirror, because dumpor misses some real accounts
-                mirror = name_igview_profile(handle)
-                if mirror["state"] == "found":
-                    extra = ("  |  %s followers" % mirror["followers"]) \
-                        if mirror.get("followers") else ""
-                    # this route prints no display name, so there is no name
-                    # to check; the row says so instead of implying a match
-                    if keep({"platform": platform,
-                             "name": handle,
-                             "handle": handle, "url": mirror["url"],
-                             "check": "OK",
-                             "engine": "live Instagram via insta-stories-viewer, "
-                                       "no name shown%s" % extra,
-                             "name_match": None}, ""):
-                        continue
-
-            # archived copy next: it answers when the live routes do not, and
-            # every row it produces says snapshot
-            if platform in NAME_ARCHIVE and archive_checked < NAME_ARCHIVE_MAX:
-                archive_checked += 1
-                archived = name_archive_profile(platform, handle)
-                if archived["state"] == "found":
-                    extra = (" (%s)" % archived["followers"]) if archived.get("followers") else ""
-                    if keep({"platform": platform,
-                             "name": archived.get("name") or handle,
-                             "handle": handle, "url": archived["url"],
-                             "check": "OK",
-                             "engine": "Wayback archive, captured %s%s - not a live check"
-                                       % (archived.get("captured", "?"), extra),
-                             "name_match": None}, archived.get("name")):
-                        continue
-                if archived["state"] in ("unknown", "archived") and archived.get("detail"):
-                    archive_note = archived["detail"]
-
-            if platform == "facebook" and fb_page_state:
-                # the page was already read above: a login wall or a page with
-                # no name on it is that same answer, not a second check
-                detail = ("the page answers with a login wall"
-                          if fb_page_state == "wall" else "the page shows no profile name")
-                if detail not in direct_unknown:
-                    direct_unknown.append(detail)
-                stats.setdefault("direct_refused", []).append("%s: %s" % (handle, detail))
-                continue
-
-            verdict = name_direct_profile(platform, handle)
-            if verdict["state"] == "found":
-                keep({"platform": platform,
-                      "name": verdict.get("name") or handle,
-                      "handle": handle, "url": verdict["url"],
-                      "check": "OK", "engine": "direct check",
-                      "name_match": None}, verdict.get("name"))
-            elif verdict["state"] == "missing":
-                direct_missing += 1
-            else:
-                if verdict.get("detail") not in direct_unknown:
-                    direct_unknown.append(verdict.get("detail") or "no readable page")
-                stats.setdefault("direct_refused", []).append(
-                    "%s: %s" % (handle, verdict.get("detail") or "no readable page"))
-                if verdict.get("fatal") and platform not in NAME_LIVE_ROUTES:
-                    break                    # the whole platform answers this way
-
-    # every exit from here reports what was really looked at, including the
-    # handles read on the platform itself when they found nothing
-    stats["checked"] = len(handles_seen | direct_keys)
-    rows = name_sort_rows(rows)
-
-    if direct_rows:
-        for entry in direct_rows:
-            key = name_dedupe_key(platform, entry)
-            if key in seen:
-                continue
-            seen.add(key)
-            rows.append(entry)
-        stats["found"] = len(rows)
-        stats["checked"] = len(handles_seen | direct_keys)
-        archived_rows = [r for r in direct_rows
-                         if str(r.get("engine", "")).startswith("Wayback archive")]
-        live_rows = [r for r in direct_rows
-                     if str(r.get("engine", "")).startswith("live ")]
-        if live_rows and len(live_rows) == len(direct_rows):
-            label = "live profile check"
-        elif live_rows and archived_rows:
-            label = "live check + saved copy"
-        elif archived_rows and len(archived_rows) == len(direct_rows):
-            label = "saved copy"
-        elif archived_rows:
-            label = "archive + direct check"
-        else:
-            label = "direct check"
-        if source_used:
-            label = " + ".join(source_used + [label])
-        if directory_rows:
-            label = "Facebook name directory + " + label
-        return rows, label, "accounts", "", stats
-
-    if rows:
-        # the search found them and nothing on the platform itself added to
-        # them: report what the search gave, never drop it for a blind route
-        if directory_rows:
-            label = "Facebook name directory"
-            if source_used:
-                label += " + " + " + ".join(source_used)
-            return name_sort_rows(rows), label, "accounts", "", stats
-        return rows, " + ".join(source_used) or "search", "accounts", "", stats
-
-    if direct_unknown:
-        detail = direct_unknown[0]
-        if archive_note:
-            detail = "%s (archive: %s)" % (direct_unknown[0], archive_note)
-        if directory_note:
-            detail = "%s (%s)" % (detail, directory_note)
-        if answered:
-            detail = ("searched with %s, then read %d handle(s) on the platform itself: %s"
-                      % (", ".join(answered), stats["direct"], detail))
-        return [], "", "unknown", detail, stats
-    if direct_missing:
-        detail = "%d username(s) checked directly had no profile" % direct_missing
-        if answered:
-            detail = "searched with %s: no profile page for this name; " % ", ".join(answered) + detail
-        return [], "", "no_profile", detail, stats
-    if answered:
-        return [], "", "no_profile", \
-            "searched with %s: no profile page for this name" % ", ".join(answered), stats
-    if ignored:
-        return [], "", "ignored", "; ".join(ignored + refusals[-2:]), stats
-    return [], "", "refused", \
-        "; ".join(refusals[-3:]) or "every search source refused", stats
-
-
 class App(ctk.CTk):
     def __init__(self):
         super().__init__()
@@ -3668,9 +2826,6 @@ class App(ctk.CTk):
         self._set_icon()
 
         self.sites = self._load_sites()
-        # the count goes in the window title, so the list that actually loaded
-        # is visible without opening anything
-        self.title("%s  |  %d sites" % (APP_NAME, SITE_COUNT))
         self.q = queue.Queue()
         self.stop_evt = threading.Event()
         self.running = False
@@ -3698,11 +2853,8 @@ class App(ctk.CTk):
         self.name_ignored = []
         self.name_site_results = []
         self.name_site_rows = []
-        self.name_cand_stats = []
-        self.name_candidates = []
-        self.name_cand_rows = []
-        self.name_cand_box = None
         self.name_cand_seen = set()
+        self.name_cand_stats = []
 
         lower = {n.lower(): n for n in self.sites}
         self.site_to_pinned = {}   # data.json site name -> pinned key
@@ -3720,13 +2872,6 @@ class App(ctk.CTk):
             pil = load_icon_pil(p)
             self.icons[p["key"]] = ctk.CTkImage(light_image=pil, dark_image=pil, size=(36, 36))
             self.icon_uri[p["key"]] = pil_to_uri(pil.resize((72, 72), Image.LANCZOS))
-        # the name-search platforms read the same icons/ folder, keyed by label
-        for _key, _label in NAME_ORDER:
-            if _label in self.icons:
-                continue
-            _pil = load_icon_pil(dict(key=_label, aliases=[_key], color="#2a2f3d",
-                                      glyph=_label[:2]))
-            self.icons[_label] = ctk.CTkImage(light_image=_pil, dark_image=_pil, size=(36, 36))
         badge = make_badge("#1b2030", "#", 96)
         self.other_icon = ctk.CTkImage(light_image=badge, dark_image=badge, size=(36, 36))
         web = make_badge(ACCENT, "TW", 96)
@@ -3778,19 +2923,10 @@ class App(ctk.CTk):
             with open(resource_path("data.json"), encoding="utf-8") as f:
                 sites = json.load(f)
             sites.pop("$schema", None)
+            return sites
         except Exception as e:
             messagebox.showerror(APP_NAME, f"Could not load data.json:\n{e}")
             sys.exit(1)
-        # the count in the labels comes from the file, never from a typed number
-        global SITE_COUNT, SITE_HDR_IDLE
-        SITE_COUNT = len(sites)
-        SITE_HDR_IDLE = ("USERNAME CHECK  |  the same name as usernames, "
-                         "on the tool's %d sites" % SITE_COUNT)
-        # sites imported from Maigret and never checked by hand: their "not
-        # found" is turned into "unknown" in _worker before it reaches a row
-        self.unverified = {n for n, i in sites.items()
-                           if isinstance(i, dict) and i.get("unverified")}
-        return sites
 
     def _zoom_text(self):
         return "%d%%" % int(round(UI_SCALE * 100))
@@ -3825,6 +2961,7 @@ class App(ctk.CTk):
         tools.save_json(tools.CONFIG_FILE, {
             "mode": self.mode,
             "threads": int(self.threads.get()),
+            "adult": bool(self.adult.get()),
             "variations": bool(self.var_sw.get()),
             "proxy": self.proxy,
             "sound": self.sound_on,
@@ -3881,10 +3018,8 @@ class App(ctk.CTk):
 
     # ---- main UI (every widget gets an explicit background so no "boxes" show behind text)
     def _section(self, text, top=14):
-        label = ctk.CTkLabel(self.scroll, text=text, text_color=MUTED, fg_color=BG,
-                             font=ctk_font(15, "bold"))
-        label.pack(anchor="w", pady=(top, 2))
-        return label
+        ctk.CTkLabel(self.scroll, text=text, text_color=MUTED, fg_color=BG,
+                     font=ctk_font(15, "bold")).pack(anchor="w", pady=(top, 2))
 
     def _small_btn(self, parent, text, cmd, width=84):
         return sized(ctk.CTkButton(parent, text=text, width=width, height=32, fg_color=CARD_HI,
@@ -3956,10 +3091,8 @@ class App(ctk.CTk):
             border_width=1, border_color=BORDER, text_color=TEXT, font=ctk_font(18, "bold"),
             command=lambda: self._zoom(1)), 34, 32, 18)
         self.zoom_plus.pack(side="left")
-        for text, cmd in (("Report", self.export_report), ("History", self.open_history),
-                          ("Settings", self.open_settings)):
+        for text, cmd in (("History", self.open_history), ("Settings", self.open_settings)):
             self._small_btn(right, text, cmd).pack(side="left", padx=(8, 0))
-
 
         # search card
         card = ctk.CTkFrame(wrap, fg_color=CARD, corner_radius=12, border_width=1, border_color=BORDER)
@@ -3990,107 +3123,64 @@ class App(ctk.CTk):
         opts = ctk.CTkFrame(card, fg_color=CARD)
         self.opts = opts
         opts.pack(fill="x", padx=16, pady=(0, 14))
-
-        # row 1: the switches and the thread count
-        controls = ctk.CTkFrame(opts, fg_color=CARD)
-        controls.pack(fill="x")
-        self.var_sw = sized(ctk.CTkSwitch(controls, text="Try variations", text_color=MUTED,
-                                    progress_color=ACCENT, font=ctk_font(16), bg_color=CARD),
-                            None, None, 16)
-        self.var_sw.pack(side="left")
+        self.adult = sized(ctk.CTkSwitch(opts, text="Adult sites", text_color=MUTED, progress_color=ACCENT,
+                                   font=ctk_font(16), bg_color=CARD), None, None, 16)
+        self.adult.pack(side="left")
+        if self.cfg.get("adult"):
+            self.adult.select()
+        self.var_sw = sized(ctk.CTkSwitch(opts, text="Try variations", text_color=MUTED, progress_color=ACCENT,
+                                    font=ctk_font(16), bg_color=CARD), None, None, 16)
+        self.var_sw.pack(side="left", padx=(18, 0))
         if self.cfg.get("variations"):
             self.var_sw.select()
-        self.rec_sw = sized(ctk.CTkSwitch(controls, text="Recursive (depth 2)", text_color=MUTED,
-                                   progress_color=ACCENT, font=ctk_font(16), bg_color=CARD),
-                            None, None, 16)
-        self.rec_sw.pack(side="left", padx=(20, 0))
-        ctk.CTkLabel(controls, text="Threads", text_color=MUTED, fg_color=CARD,
+        ctk.CTkLabel(opts, text="Threads", text_color=MUTED, fg_color=CARD,
                      font=ctk_font(16)).pack(side="left", padx=(24, 6))
         thr = self.cfg.get("threads", DEFAULT_THREADS)
-        thr = thr if isinstance(thr, int) and THREADS_MIN <= thr <= THREADS_MAX else DEFAULT_THREADS
-        self.threads = ctk.CTkSlider(controls, from_=THREADS_MIN, to=THREADS_MAX,
-                                     number_of_steps=THREADS_MAX - THREADS_MIN, width=130,
+        thr = thr if isinstance(thr, int) and 5 <= thr <= 50 else DEFAULT_THREADS
+        self.threads = ctk.CTkSlider(opts, from_=5, to=50, number_of_steps=45, width=130,
                                      progress_color=ACCENT, button_color=ACCENT, bg_color=CARD,
                                      command=lambda v: self.thr_lbl.configure(text=str(int(v))))
         self.threads.set(thr)
         self.threads.pack(side="left")
-        self.thr_lbl = ctk.CTkLabel(controls, text=str(thr), width=34, text_color=TEXT,
+        self.thr_lbl = ctk.CTkLabel(opts, text=str(thr), width=28, text_color=TEXT,
                                     fg_color=CARD, font=ctk_font(16))
         self.thr_lbl.pack(side="left", padx=(6, 0))
-
-        # row 2: the actions. On their own row they never run into the thread
-        # count, and every one of the six tabs keeps the same card height.
-        self.opts_btns = ctk.CTkFrame(opts, fg_color=CARD)
-        self.opts_btns.pack(fill="x", pady=(8, 0))
-        self.export_btn = sized(ctk.CTkButton(
-            self.opts_btns, text="Export", width=90, height=30, fg_color=CARD_HI,
-            hover_color="#202638", border_width=1, border_color=BORDER,
-            command=self.export, font=ctk_font(13)), 90, 30, 13)
+        self.export_btn = sized(ctk.CTkButton(opts, text="Export", width=90, height=30, fg_color=CARD_HI,
+                                        hover_color="#202638", border_width=1, border_color=BORDER,
+                                        command=self.export, font=ctk_font(13)), 90, 30, 13)
         self.export_btn.pack(side="right")
-        self.verify_btn = sized(ctk.CTkButton(
-            self.opts_btns, text="Verify links", width=112, height=30, fg_color=CARD_HI,
-            hover_color="#202638", border_width=1, border_color=BORDER,
-            command=self.verify_links, font=ctk_font(13)), 112, 30, 13)
-        self.verify_btn.pack(side="right", padx=(0, 8))
-        if (os.environ.get("GEMINI_API_KEY") or "").strip():
-            # no key, no button: a feature that cannot answer is not shown at all
-            self.summary_btn = sized(ctk.CTkButton(
-                self.opts_btns, text="AI summary", width=110, height=30, fg_color=CARD_HI,
-                hover_color="#202638", border_width=1, border_color=BORDER,
-                command=self.ai_summary, font=ctk_font(13)), 110, 30, 13)
-            self.summary_btn.pack(side="right", padx=(0, 8))
-
-        # the four tool tabs keep an options row of the same height, so the
-        # search card does not jump when the tab changes
-        self.tool_opts = ctk.CTkFrame(card, fg_color=CARD)
-        ctk.CTkLabel(self.tool_opts, text="Public data only  |  the check runs on Enter",
-                     text_color=MUTED, fg_color=CARD, font=ctk_font(15)).pack(anchor="w")
-        ctk.CTkLabel(self.tool_opts, text=" ", text_color=MUTED, fg_color=CARD,
-                     font=ctk_font(13)).pack(anchor="w", pady=(14, 0))
 
         # name-search options: shown instead of the username options
         self.name_opts = ctk.CTkFrame(card, fg_color=CARD)
-        # the sliders live in their own row: packed straight into name_opts they
-        # shared the row with the buttons frame, which then squeezed Export and
-        # Generate usernames into the strip left over and clipped the button
-        self.name_opts_row = ctk.CTkFrame(self.name_opts, fg_color=CARD)
-        self.name_opts_row.pack(fill="x")
-        self.name_chk = sized(ctk.CTkSwitch(self.name_opts_row, text="Check links", text_color=MUTED,
+        self.name_chk = sized(ctk.CTkSwitch(self.name_opts, text="Check links", text_color=MUTED,
                                      progress_color=ACCENT, font=ctk_font(16), bg_color=CARD), None, None, 16)
         self.name_chk.select()
         self.name_chk.pack(side="left")
-        ctk.CTkLabel(self.name_opts_row, text="Max per platform", text_color=MUTED, fg_color=CARD,
+        ctk.CTkLabel(self.name_opts, text="Max per platform", text_color=MUTED, fg_color=CARD,
                      font=ctk_font(16)).pack(side="left", padx=(24, 6))
-        self.name_limit = ctk.CTkSlider(self.name_opts_row, from_=1, to=NAME_MAX_LIMIT,
-                                        number_of_steps=NAME_MAX_LIMIT - 1, width=110,
+        self.name_limit = ctk.CTkSlider(self.name_opts, from_=1, to=NAME_MAX_LIMIT,
+                                        number_of_steps=NAME_MAX_LIMIT - 1, width=130,
                                         progress_color=ACCENT, button_color=ACCENT, bg_color=CARD,
                                         command=lambda v: self.name_limit_lbl.configure(text=str(int(v))))
         self.name_limit.set(NAME_LIMIT_DEFAULT)
         self.name_limit.pack(side="left")
-        self.name_limit_lbl = ctk.CTkLabel(self.name_opts_row, text=str(NAME_LIMIT_DEFAULT), width=30,
+        self.name_limit_lbl = ctk.CTkLabel(self.name_opts, text=str(NAME_LIMIT_DEFAULT), width=28,
                                            text_color=TEXT, fg_color=CARD, font=ctk_font(16))
         self.name_limit_lbl.pack(side="left", padx=(6, 0))
-        ctk.CTkLabel(self.name_opts_row, text="Usernames", text_color=MUTED, fg_color=CARD,
+        ctk.CTkLabel(self.name_opts, text="Usernames", text_color=MUTED, fg_color=CARD,
                      font=ctk_font(16)).pack(side="left", padx=(24, 6))
-        self.name_cands = ctk.CTkSlider(self.name_opts_row, from_=NAME_CAND_MIN, to=NAME_CAND_MAX,
-                                        number_of_steps=NAME_CAND_MAX - NAME_CAND_MIN, width=95,
+        self.name_cands = ctk.CTkSlider(self.name_opts, from_=NAME_CAND_MIN, to=NAME_CAND_MAX,
+                                        number_of_steps=NAME_CAND_MAX - NAME_CAND_MIN, width=110,
                                         progress_color=ACCENT, button_color=ACCENT, bg_color=CARD,
                                         command=lambda v: self.name_cands_lbl.configure(text=str(int(v))))
         self.name_cands.set(NAME_CAND_DEFAULT)
         self.name_cands.pack(side="left")
-        self.name_cands_lbl = ctk.CTkLabel(self.name_opts_row, text=str(NAME_CAND_DEFAULT), width=28,
+        self.name_cands_lbl = ctk.CTkLabel(self.name_opts, text=str(NAME_CAND_DEFAULT), width=24,
                                            text_color=TEXT, fg_color=CARD, font=ctk_font(16))
         self.name_cands_lbl.pack(side="left", padx=(6, 0))
-        self.name_opts_btns = ctk.CTkFrame(self.name_opts, fg_color=CARD)
-        self.name_opts_btns.pack(fill="x", pady=(8, 0))
-        sized(ctk.CTkButton(self.name_opts_btns, text="Export", width=90, height=30,
-                      fg_color=CARD_HI, hover_color="#202638", border_width=1,
-                      border_color=BORDER, command=self.export_name,
-                      font=ctk_font(13)), 90, 30, 13).pack(side="right")
-        sized(ctk.CTkButton(self.name_opts_btns, text="Generate usernames", width=170,
-                      height=30, fg_color=ACCENT, hover_color="#1f6fe0",
-                      font=ctk_font(13, "bold"), command=self.open_generator),
-                      170, 30, 13).pack(side="right", padx=(0, 8))
+        sized(ctk.CTkButton(self.name_opts, text="Export", width=90, height=30, fg_color=CARD_HI,
+                      hover_color="#202638", border_width=1, border_color=BORDER,
+                      command=self.export_name, font=ctk_font(13)), 90, 30, 13).pack(side="right")
 
         # progress
         prog = ctk.CTkFrame(wrap, fg_color=BG)
@@ -4110,26 +3200,7 @@ class App(ctk.CTk):
                                              scrollbar_button_hover_color=MUTED)
         self.scroll.pack(fill="both", expand=True)
 
-        # GITHUB  |  the exact username, from GitHub's own API. It sits above
-        # the site rows and stays hidden until a search fills it.
-        self.gh_url = ""
-        self.gh_box = ctk.CTkFrame(self.scroll, fg_color=CARD, corner_radius=10,
-                                   border_width=1, border_color=BORDER)
-        gh_head = ctk.CTkFrame(self.gh_box, fg_color=CARD)
-        gh_head.pack(fill="x", padx=12, pady=(8, 0))
-        ctk.CTkLabel(gh_head, text="GITHUB  |  the exact username", text_color=MUTED,
-                     fg_color=CARD, font=ctk_font(15, "bold")).pack(side="left")
-        self.gh_open_btn = sized(ctk.CTkButton(
-            gh_head, text="Open profile", width=124, height=28, fg_color=CARD_HI,
-            hover_color="#202638", border_width=1, border_color=BORDER, text_color=TEXT,
-            font=ctk_font(13), command=lambda: self._open(self.gh_url)), 124, 28, 13)
-        self.gh_open_btn.pack(side="right")
-        self.gh_out = ctk.CTkTextbox(self.gh_box, fg_color=CARD, border_width=0, height=140,
-                                     text_color=TEXT, font=mono_font(13), wrap="word")
-        self.gh_out.pack(fill="x", padx=12, pady=(2, 10))
-        self.gh_out.bind("<Key>", lambda e: None if (e.state & 0x4) else "break")
-
-        self.social_hdr = self._section("SOCIAL MEDIA", top=4)
+        self._section("SOCIAL MEDIA", top=4)
         for p in SOCIAL:
             self._add_pinned(p)
         self._section("WORK", top=16)
@@ -4153,23 +3224,12 @@ class App(ctk.CTk):
         # name-search results: a second scroll area, shown instead of this one
         self.name_scroll = ctk.CTkScrollableFrame(wrap, fg_color=BG, scrollbar_button_color=BORDER,
                                                   scrollbar_button_hover_color=MUTED)
-        # GITHUB  |  the name searched as a GitHub profile name, at the top of
-        # the name results, hidden until a search fills it
-        self.gh_name_box = ctk.CTkFrame(self.name_scroll, fg_color=CARD, corner_radius=10,
-                                        border_width=1, border_color=BORDER)
-        self.gh_name_head = ctk.CTkLabel(self.gh_name_box, text="GITHUB  |  name search",
-                                         text_color=MUTED, fg_color=CARD, anchor="w",
-                                         justify="left", wraplength=900, font=ctk_font(15, "bold"))
-        self.gh_name_head.pack(anchor="w", padx=12, pady=(8, 2))
-        self.gh_name_rows = ctk.CTkFrame(self.gh_name_box, fg_color=CARD)
-        self.gh_name_rows.pack(fill="x", padx=12, pady=(0, 10))
-        self.name_social_hdr = ctk.CTkLabel(self.name_scroll, text="SOCIAL MEDIA", text_color=MUTED,
-                                            fg_color=BG, font=ctk_font(15, "bold"))
-        self.name_social_hdr.pack(anchor="w", pady=(4, 2))
+        ctk.CTkLabel(self.name_scroll, text="SOCIAL MEDIA", text_color=MUTED, fg_color=BG,
+                     font=ctk_font(15, "bold")).pack(anchor="w", pady=(4, 2))
         self.name_box = ctk.CTkFrame(self.name_scroll, fg_color=BG)
         self.name_box.pack(fill="x")
 
-        # merged pass: every username the name was turned into, checked on every site
+        # merged pass: every username the name was turned into, checked on the 481 sites
         self.name_site_hdr = ctk.CTkLabel(
             self.name_scroll, text=SITE_HDR_IDLE,
             text_color=MUTED, fg_color=BG, font=ctk_font(15, "bold"))
@@ -4189,36 +3249,12 @@ class App(ctk.CTk):
         ctk.CTkLabel(self, text="Public data only  |  zeroxslam OSINT", text_color="#4a5163", fg_color=BG,
                      font=ctk_font(15)).pack(pady=(0, 8))
 
-    @staticmethod
-    def _site_root(url):
-        """https://www.facebook.com/{} -> https://www.facebook.com/"""
-        url = str(url or "")
-        parts = urllib.parse.urlsplit(url.split("{}")[0])
-        if not parts.scheme or not parts.netloc:
-            return ""
-        return "%s://%s/" % (parts.scheme, parts.netloc)
-
-    def _platform_url(self, name):
-        """The platform's own page for a data.json site name or a pinned key."""
-        info = self.sites.get(name)
-        if isinstance(info, dict):
-            return info.get("urlMain") or self._site_root(info.get("url"))
-        site_name = self.pinned_site.get(name)
-        if site_name:
-            info = self.sites.get(site_name) or {}
-            return info.get("urlMain") or self._site_root(info.get("url"))
-        for p in ALL_PINNED:
-            if p["key"] == name:
-                return self._site_root(p.get("fallback"))
-        return ""
-
     def _add_pinned(self, p):
-        w = self._make_row(self.scroll, p["key"], self.icons[p["key"]],
-                           site_url=self._platform_url(p["key"]))
+        w = self._make_row(self.scroll, p["key"], self.icons[p["key"]])
         self.pinned_rows[p["key"]] = w
         self._set_row(w, "waiting")
 
-    def _make_row(self, parent, name, icon, site_url=""):
+    def _make_row(self, parent, name, icon):
         frame = ctk.CTkFrame(parent, fg_color=CARD, corner_radius=10, border_width=1, border_color=BORDER)
         frame.pack(fill="x", pady=3)
         frame.grid_columnconfigure(1, weight=1)
@@ -4237,14 +3273,7 @@ class App(ctk.CTk):
         status.grid(row=0, column=2, padx=10)
         btns = tk.Frame(frame, bg=CARD, bd=0, highlightthickness=0)
         btns.grid(row=0, column=3, padx=(0, 12))
-        w = dict(frame=frame, link=link, status=status, btns=btns, url="", site_url=site_url)
-        # the platform's own page, always there: a row with nothing found still
-        # has a place to go, and it is labelled as the site, not the profile
-        if site_url:
-            w["site"] = sized(ctk.CTkButton(btns, text="Open site", width=96, height=32,
-                                      fg_color=CARD_HI, hover_color="#202638",
-                                      command=lambda: self._open(w["site_url"])), 96, 32, 13)
-            w["site"].pack(side="left", padx=(0, 6))
+        w = dict(frame=frame, link=link, status=status, btns=btns, url="")
         w["open"] = sized(ctk.CTkButton(btns, text="Open", width=66, height=32, fg_color=CARD_HI,
                                   hover_color="#202638", command=lambda: self._open(w["url"])), 66, 32, 13)
         w["copy"] = sized(ctk.CTkButton(btns, text="Copy", width=66, height=32, fg_color=CARD_HI,
@@ -4262,11 +3291,9 @@ class App(ctk.CTk):
             w["link"].configure(text=url if len(url) < 80 else url[:77] + "...")
         has_link = is_web_link(w["url"]) and status in ("found", "error", "manual")
         if has_link:
-            w["open"].pack(side="left", padx=(0, 6))
-            w["copy"].pack(side="left")
+            w["btns"].grid()
         else:
-            w["open"].pack_forget()
-            w["copy"].pack_forget()
+            w["btns"].grid_remove()
         if status in ("waiting", "checking", "not found", "invalid") and url is None:
             w["link"].configure(text="")
             w["url"] = ""
@@ -4309,9 +3336,7 @@ class App(ctk.CTk):
             return
         self.username = user
         self.scan_time = datetime.now().strftime("%Y-%m-%d %H:%M")
-        self._github_user_begin(user)
         self.results = {}
-        self.unknown_n = 0
         for r in self.other_rows + self.var_rows:
             r["frame"].destroy()
         self.other_rows, self.var_rows = [], []
@@ -4326,7 +3351,8 @@ class App(ctk.CTk):
                 self.results[p["key"]] = {"status": "manual", "url": url}
                 self._set_row(w, "manual", url)
 
-        jobs = [("main", n, i, user, None) for n, i in self.sites.items()]
+        jobs = [("main", n, i, user, None) for n, i in self.sites.items()
+                if self.adult.get() or not i.get("isNSFW")]
 
         # username variations: checked on the pinned platforms only (fast)
         self.variants = tools.make_variations(user) if self.var_sw.get() else []
@@ -4346,7 +3372,6 @@ class App(ctk.CTk):
 
         self.total, self.done = len(jobs), 0
         self.stop_evt.clear()
-        self.scan_t0 = time.time()
         self.running = True
         self.search_btn.configure(state="disabled")
         self.stop_btn.configure(state="normal")
@@ -4380,32 +3405,17 @@ class App(ctk.CTk):
                     ctrl = check_site(name, info, random_username(), proxy=proxy)
                     if ctrl[2] == "found":
                         res = (res[0], res[1], "error")      # site answers "found" to anything
-                if info.get("blocked_is_unverified") and res[2] == "not found":
-                    # the site walls a plain read, so absence cannot be proven
-                    res = (res[0], res[1], "error")
-                if info.get("unverified") and res[2] == "not found":
-                    # a site imported from Maigret and never checked by hand: a
-                    # clean "no account" from it is not evidence, so it reads unknown
-                    res = (res[0], res[1], "unknown")
                 return (kind, pkey, uname, res)
             except Exception:
                 return (kind, pkey, uname, (name, info.get("url", "").format(uname), "error"))
 
-        # Jobs go in batches, not all at once: submitting four thousand
-        # futures to a hundred and twenty workers starves the submitting
-        # thread of the GIL, and the scan sits at 0 for half a minute before
-        # the first result arrives. A batch keeps every worker busy and the
-        # results flowing from the first second.
         pool = ThreadPoolExecutor(max_workers=n)
-        batch = max(n * 4, 50)
-        for start in range(0, len(jobs), batch):
-            chunk = jobs[start:start + batch]
-            futs = [pool.submit(task, j) for j in chunk]
-            for f in as_completed(futs):
-                try:
-                    self.q.put(("result", f.result()))
-                except Exception:
-                    self.q.put(("result", None))
+        futs = [pool.submit(task, j) for j in jobs]
+        for f in as_completed(futs):
+            try:
+                self.q.put(("result", f.result()))
+            except Exception:
+                self.q.put(("result", None))
         pool.shutdown(wait=False)
         self.q.put(("done", None))
 
@@ -4416,19 +3426,6 @@ class App(ctk.CTk):
                 kind, data = self.q.get_nowait()
                 if kind == "result":
                     self._on_result(data)
-                elif kind == "github_user":
-                    self._on_github_user(data)
-                elif kind == "summary":
-                    self._on_summary(data)
-                elif kind == "links":
-                    self._on_links(data)
-                elif kind == "recursive_info":
-                    self.status_lbl.configure(
-                        text="Depth 2: %d handle(s) found in the pages, checking them..." % data)
-                elif kind == "recursive_progress":
-                    self.status_lbl.configure(text="Depth 2: checking %d / %d" % data)
-                elif kind == "recursive":
-                    self._on_recursive(data)
                 else:
                     self._on_done()
         except queue.Empty:
@@ -4441,23 +3438,19 @@ class App(ctk.CTk):
         if item:
             kind, pkey, uname, (name, url, status) = item
             if kind == "main":
-                if status == "unknown":
-                    self.unknown_n += 1
                 pin = self.site_to_pinned.get(name)
                 if pin:
                     self.results[pin] = {"status": status, "url": url}
                     self._set_row(self.pinned_rows[pin], status, url if status in ("found", "error") else None)
                 elif status == "found":
                     self.results[name] = {"status": status, "url": url}
-                    w = self._make_row(self.other_box, name, self.other_icon,
-                                       site_url=self._platform_url(name))
+                    w = self._make_row(self.other_box, name, self.other_icon)
                     self._set_row(w, "found", url)
                     self.other_rows.append(w)
                     self.other_hdr.configure(text=f"OTHER PLATFORMS  |  {len(self.other_rows)} found")
             elif status == "found":                     # a username variation was found
                 self.results[f"{pkey} [{uname}]"] = {"status": status, "url": url}
-                w = self._make_row(self.var_box, f"{uname}   on   {pkey}", self.icons[pkey],
-                                   site_url=self._platform_url(pkey))
+                w = self._make_row(self.var_box, f"{uname}   on   {pkey}", self.icons[pkey])
                 self._set_row(w, "found", url)
                 self.var_rows.append(w)
                 self.var_hdr.configure(text=f"VARIATIONS  |  {len(self.var_rows)} found")
@@ -4475,24 +3468,13 @@ class App(ctk.CTk):
             if self.results.get(k) is None and k in self.pinned_in_data:
                 self._set_row(w, "waiting")
         self.bar.set(1 if not stopped else self.done / max(self.total, 1))
-        elapsed = ""
-        if getattr(self, "scan_t0", None):
-            elapsed = "  |  %.0fs" % (time.time() - self.scan_t0)
-        tail = ""
-        if self.unknown_n:
-            # sites imported from Maigret that could not confirm a "no": the
-            # count is said out loud instead of passing as a clean negative
-            tail = "  |  %d unverified sites (unknown)" % self.unknown_n
         self.status_lbl.configure(
-            text=("Stopped  |  " if stopped else "Done  |  ") + f"{n_found} accounts found"
-                 + elapsed + tail)
+            text=("Stopped  |  " if stopped else "Done  |  ") + f"{n_found} accounts found")
         rows = self._rows()
         if rows:
             tools.add_history(self.username, rows)
         if not stopped:
             self._notify_done()
-            if getattr(self, "rec_sw", None) is not None and self.rec_sw.get():
-                self._recursive_begin()
 
     def _notify_done(self):
         if not self.sound_on:
@@ -4873,507 +3855,6 @@ class App(ctk.CTk):
         except Exception:
             pass
 
-    # =====================================================================
-    # GITHUB  |  the same value, looked up on GitHub's own API
-    # ---------------------------------------------------------------------
-    # The username tab gets the exact username: login, name, company,
-    # location, bio, repos, followers, created. The name tab gets the name
-    # searched as a GitHub profile name. Both are public reads; without a
-    # GITHUB_TOKEN the limit is 60 an hour, and a rate limit is shown as a
-    # rate limit instead of "no account".
-    # =====================================================================
-    def _github_user_begin(self, user):
-        try:
-            self.gh_box.pack_forget()
-            self.gh_out.delete("1.0", "end")
-            self.gh_url = ""
-        except Exception:
-            pass
-        threading.Thread(target=self._github_user_worker, args=(user,), daemon=True).start()
-
-    def _github_user_worker(self, user):
-        """Background thread: ask GitHub, hand the text to the UI thread."""
-        try:
-            import github_intel
-        except Exception as e:
-            self.q.put(("github_user", ("github_intel.py is not next to app.py (%s)\n"
-                                        "copy it there and search again" % e, None)))
-            return
-        try:
-            res = github_intel.lookup_user(user)
-            text = github_intel.format_user(res)
-        except Exception as e:
-            res, text = None, "=== github: %s ===\nfailed: %s: %s" % (user, type(e).__name__, e)
-        self.q.put(("github_user", (text, res)))
-
-    def _on_github_user(self, data):
-        text, res = data if isinstance(data, tuple) else (str(data), None)
-        try:
-            self.gh_out.delete("1.0", "end")
-            insert_rtl(self.gh_out, text or "")
-            url = ""
-            if isinstance(res, dict) and isinstance(res.get("user"), dict):
-                url = res["user"].get("html_url") or ""
-            self.gh_url = url
-            self.gh_open_btn.configure(state="normal" if is_web_link(url) else "disabled")
-            # GitHub keeps its place in the list: the card opens under the
-            # GitHub row itself, not above the social platforms
-            anchor = None
-            for key, row in self.pinned_rows.items():
-                if key.lower() == "github":
-                    anchor = row["frame"]
-            if anchor is not None:
-                self.gh_box.pack(fill="x", pady=(2, 6), after=anchor)
-            else:
-                self.gh_box.pack(fill="x", pady=(6, 2), before=self.social_hdr)
-        except Exception:
-            pass
-
-    def _github_name_begin(self, name):
-        try:
-            self.gh_name_box.pack_forget()
-            for w in list(self.gh_name_rows.winfo_children()):
-                w.destroy()
-            self.gh_name_head.configure(text="GITHUB  |  name search")
-        except Exception:
-            pass
-        threading.Thread(target=self._github_name_worker, args=(name,), daemon=True).start()
-
-    def _github_name_worker(self, name):
-        try:
-            import github_intel
-        except Exception as e:
-            self.name_q.put(("github_name", ({"ok": False,
-                            "error": "github_intel.py is not next to app.py (%s)" % e}, name)))
-            return
-        try:
-            res = github_intel.search_users(name)
-        except Exception as e:
-            res = {"ok": False, "error": "failed: %s: %s" % (type(e).__name__, e)}
-        self.name_q.put(("github_name", (res, name)))
-
-    def _on_github_name(self, data):
-        res, name = data if isinstance(data, tuple) else (data, "")
-        try:
-            for w in list(self.gh_name_rows.winfo_children()):
-                w.destroy()
-            if not res.get("ok"):
-                self.gh_name_head.configure(
-                    text="GITHUB  |  name search: %s" % (res.get("error") or "no answer"))
-                self._pack_gh_name()
-                return
-            items = res.get("items") or []
-            total = res.get("total") or len(items)
-            self.gh_name_head.configure(
-                text="GITHUB  |  name search for \"%s\": %d of %d user(s) whose profile name matches"
-                     % (name, len(items), total))
-            for item in items:
-                self._link_row(self.gh_name_rows,
-                               "%s   (%s)" % (item.get("login"), item.get("type") or "User"),
-                               item.get("html_url") or "", self.web_icon)
-            self._pack_gh_name()
-        except Exception:
-            pass
-
-    def _pack_gh_name(self):
-        """GitHub keeps its place in the name list: the card opens under its row."""
-        row = self.name_platform_rows.get("github")
-        if row is not None:
-            self.gh_name_box.pack(fill="x", pady=(2, 6), after=row["frame"])
-        else:
-            self.gh_name_box.pack(fill="x", pady=(6, 2), before=self.name_social_hdr)
-
-    # =====================================================================
-    # USERNAME GENERATOR  |  one name -> the handles worth trying
-    # =====================================================================
-    def open_generator(self):
-        name = self.entry.get().strip()
-        if not name:
-            self.status_lbl.configure(text="Type a display name first")
-            return
-        candidates = name_generate(name)
-        if not candidates:
-            self.status_lbl.configure(text="Nothing could be built from that name")
-            return
-        win = ctk.CTkToplevel(self)
-        win.title("Username generator")
-        win.geometry("540x600")
-        win.configure(fg_color=BG)
-        win.transient(self)
-        ctk.CTkLabel(win, text='Usernames from "%s"' % name, text_color=TEXT, fg_color=BG,
-                     font=ctk_font(19, "bold")).pack(anchor="w", padx=16, pady=(14, 2))
-        ctk.CTkLabel(win, text="%d built. Untick anything you do not want, then check the rest."
-                     % len(candidates), text_color=MUTED, fg_color=BG,
-                     font=ctk_font(14)).pack(anchor="w", padx=16)
-        box = ctk.CTkScrollableFrame(win, fg_color=CARD, border_width=1, border_color=BORDER)
-        box.pack(fill="both", expand=True, padx=16, pady=10)
-        checks = []
-        for value in candidates:
-            var = tk.BooleanVar(value=True)
-            ctk.CTkCheckBox(box, text=value, variable=var, font=ctk_font(15),
-                            text_color=TEXT, fg_color=ACCENT, border_color=BORDER,
-                            hover_color=CARD_HI).pack(anchor="w", pady=2)
-            checks.append((value, var))
-        bar = ctk.CTkFrame(win, fg_color=BG)
-        bar.pack(fill="x", padx=16, pady=(0, 12))
-
-        def start():
-            chosen = [v for v, var in checks if var.get()]
-            win.destroy()
-            if chosen:
-                self._start_generated(chosen)
-            else:
-                self.status_lbl.configure(text="Nothing ticked")
-
-        sized(ctk.CTkButton(bar, text="Check selected", width=150, height=34, fg_color=ACCENT,
-                      hover_color="#1f6fe0", font=ctk_font(15, "bold"),
-                      command=start), 150, 34, 15).pack(side="right")
-        self._small_btn(bar, "Cancel", win.destroy, width=90).pack(side="right", padx=(0, 8))
-        win.after(120, win.lift)
-
-    def _start_generated(self, chosen):
-        """Run the ticked handles through the same checker, grouped per handle."""
-        if self.name_running:
-            self.status_lbl.configure(text="Stop the running search first")
-            return
-        self._build_name_rows()
-        self.name_stop.clear()
-        self.name_running = True
-        self.search_btn.configure(state="disabled")
-        self.stop_btn.configure(state="normal")
-        self.bar.set(0)
-        self.status_lbl.configure(text="Checking %d generated usernames..." % len(chosen))
-        threading.Thread(target=self._generated_worker, args=(chosen,), daemon=True).start()
-
-    def _generated_worker(self, chosen):
-        self.name_q.put(("cand_plan", chosen))
-        sites = dict(self.sites.items())
-        threads = int(self.threads.get())
-        proxy = self.proxy.strip() or None
-        for index, candidate in enumerate(chosen, start=1):
-            if self.name_stop.is_set():
-                break
-            self.name_q.put(("cand_start", (candidate, index, len(chosen))))
-
-            def found(site, url, uname):
-                self.name_q.put(("cand_found", (site, url, uname)))
-
-            def progress(done, total, i=index):
-                self.name_q.put(("cand_progress", (i, len(chosen), done, total)))
-
-            summary = name_check_candidate(
-                candidate, sites, stop_event=self.name_stop, threads=threads, proxy=proxy,
-                on_found=found, on_progress=progress)
-            self.name_q.put(("cand_summary", summary))
-        self.name_q.put(("stopped" if self.name_stop.is_set() else "done", None))
-
-    # =====================================================================
-    # REPORT  |  one HTML file for the whole run, Arabic RTL
-    # =====================================================================
-    def export_report(self):
-        path = filedialog.asksaveasfilename(
-            defaultextension=".html", initialfile="zeroxslam-report.html",
-            filetypes=[("HTML", "*.html")])
-        if not path:
-            return
-        try:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(self._report_html())
-            self.status_lbl.configure(text="Report saved  |  %s" % path)
-        except Exception as e:
-            messagebox.showerror(APP_NAME, "Could not save the report:\n%s" % e)
-
-    def _tool_text(self):
-        try:
-            return self.tool_panel.out.get("1.0", "end").strip()
-        except Exception:
-            return ""
-
-    def _report_html(self):
-        """Every tab's result in one RTL page: what was checked, what came back, when."""
-        now = datetime.now().strftime("%Y-%m-%d %H:%M")
-        esc = html.escape
-
-        def table(rows, head):
-            if not rows:
-                return '<p class="none">لا يوجد شيء في هذا القسم.</p>'
-            out = ['<table><tr>' + "".join("<th>%s</th>" % esc(h) for h in head) + "</tr>"]
-            for row in rows:
-                out.append("<tr>" + "".join("<td>%s</td>" % esc(str(c)) for c in row) + "</tr>")
-            out.append("</table>")
-            return "".join(out)
-
-        user_rows = [(k, v.get("status", ""), v.get("url", ""))
-                     for k, v in sorted(self.results.items())]
-        name_rows = [(r.get("platform", ""), r.get("name", ""), r.get("handle", ""),
-                      r.get("url", ""), r.get("check", "")) for r in self.name_results]
-        site_rows = [(r.get("site", ""), r.get("username", ""), r.get("url", ""))
-                     for r in self.name_site_results]
-        tool_text = self._tool_text()
-        unknown = getattr(self, "unknown_n", 0)
-
-        parts = [
-            "<!DOCTYPE html><html lang=\"ar\" dir=\"rtl\"><head><meta charset=\"utf-8\">",
-            "<title>تقرير zeroxslam OSINT</title><style>",
-            "body{background:#0c0e14;color:#e6e9f0;font-family:'Segoe UI',Tahoma,Arial,sans-serif;",
-            "margin:0;padding:28px 32px;line-height:1.7}h1{font-size:26px;margin:0 0 4px}",
-            "h2{font-size:19px;margin:26px 0 8px;color:#4a9bff;border-bottom:1px solid #232838;padding-bottom:6px}",
-            ".meta{color:#9aa3b5;font-size:14px}table{width:100%;border-collapse:collapse;font-size:14px}",
-            "th,td{text-align:right;padding:7px 10px;border-bottom:1px solid #1b2030;vertical-align:top}",
-            "th{color:#9aa3b5;font-weight:600}td{color:#e6e9f0;direction:ltr;text-align:right}",
-            ".none{color:#9aa3b5;font-size:14px}pre{background:#12151f;border:1px solid #232838;",
-            "border-radius:8px;padding:12px;white-space:pre-wrap;direction:ltr;text-align:left;font-size:13px}",
-            "</style></head><body>",
-            "<h1>تقرير zeroxslam OSINT</h1>",
-            '<div class="meta">التاريخ: %s &nbsp;|&nbsp; عدد المواقع: %d &nbsp;|&nbsp; '
-            'مواقع غير متحقق منها: %d</div>' % (esc(now), SITE_COUNT,
-                                                 len(getattr(self, "unverified", ()))),
-            "<h2>بحث اليوزر</h2>",
-            '<div class="meta">اليوزر: %s &nbsp;|&nbsp; النتائج: %d &nbsp;|&nbsp; '
-            'غير معروف: %d</div>' % (esc(self.username or "-"), len(user_rows), unknown),
-            table(user_rows, ["الموقع", "الحالة", "الرابط"]),
-            "<h2>بحث الاسم</h2>",
-            table(name_rows, ["المنصة", "الاسم", "اليوزر", "الرابط", "الفحص"]),
-            table(site_rows, ["الموقع", "اليوزر", "الرابط"]),
-            "<h2>جيت هاب</h2>",
-        ]
-        gh = ""
-        try:
-            gh = self.gh_out.get("1.0", "end").strip()
-        except Exception:
-            pass
-        parts.append("<pre>%s</pre>" % esc(gh) if gh else '<p class="none">لا يوجد بحث جيت هاب.</p>')
-        link_res = getattr(self, "link_result", None)
-        if link_res:
-            c = link_res.get("counts", {})
-            parts.append("<h2>فحص اللينكات</h2>")
-            parts.append('<div class="meta">%d لينك &nbsp;|&nbsp; شغال %d &nbsp;|&nbsp; '
-                         '404 %d &nbsp;|&nbsp; محجوب %d &nbsp;|&nbsp; غير ذلك %d</div>'
-                         % (link_res.get("checked", 0), c.get("works", 0), c.get("gone", 0),
-                            c.get("blocked", 0), c.get("other", 0)))
-            parts.append(table([(r["url"], r["state"], r["http"], r["note"])
-                                for r in link_res.get("rows", [])],
-                               ["الرابط", "الحالة", "HTTP", "ملاحظة"]))
-        parts.append("<h2>تاب الأدوات (IP / دومين / إيميل / تليفون)</h2>")
-        parts.append("<pre>%s</pre>" % esc(tool_text) if tool_text
-                     else '<p class="none">لا يوجد نتيجة من تاب الأدوات.</p>')
-        parts.append("</body></html>")
-        return "\n".join(parts)
-
-    # =====================================================================
-    # RECURSIVE  |  the links inside a found page, checked one level deeper
-    # ---------------------------------------------------------------------
-    # A found profile often links to the same person elsewhere. Those links
-    # are read off the page, the handle is taken from the link, and the same
-    # checker runs it on that site. One level only, a hard cap on how many
-    # handles are tried, and a handle that was already checked is skipped, so
-    # it cannot loop.
-    # =====================================================================
-    REC_DEPTH = 2
-    REC_MAX_SEEDS = 8
-    REC_MAX_JOBS = 30
-
-    def _recursive_begin(self):
-        seeds = [v.get("url", "") for v in self.results.values()
-                 if v.get("status") == "found" and v.get("url")]
-        seeds = [u for u in dict.fromkeys(seeds) if u][:self.REC_MAX_SEEDS]
-        if not seeds:
-            self.status_lbl.configure(text="Depth 2: nothing found to read")
-            return
-        self.status_lbl.configure(text="Depth 2: reading %d found page(s)..." % len(seeds))
-        threading.Thread(target=self._recursive_worker, args=(seeds,), daemon=True).start()
-
-    def _recursive_worker(self, seeds):
-        # every host in data.json, so a link can be tied back to a site
-        hosts = {}
-        for name, info in self.sites.items():
-            if not isinstance(info, dict):
-                continue
-            main = str(info.get("urlMain") or info.get("url") or "")
-            host = urllib.parse.urlsplit(main).netloc.lower()
-            if host.startswith("www."):
-                host = host[4:]
-            if host:
-                hosts.setdefault(host, name)
-        proxy = self.proxy.strip() or None
-        seen = {(n.lower(), str(self.username).lower()) for n in self.sites}
-        jobs = []
-        for url in seeds:
-            if self.stop_evt.is_set():
-                break
-            try:
-                page = requests.get(url, headers={"User-Agent": "Mozilla/5.0"},
-                                    timeout=10).text[:400000]
-            except Exception:
-                continue
-            for m in re.finditer(r'https?://([^/"\'\s<>]+)(/[^\s"\'<>]*)', page):
-                host = m.group(1).lower()
-                if host.startswith("www."):
-                    host = host[4:]
-                site = hosts.get(host)
-                if not site:
-                    continue
-                handle = m.group(2).strip("/").split("/")[0].split("?")[0].split("#")[0]
-                if not re.fullmatch(r"[A-Za-z0-9._-]{3,30}", handle or ""):
-                    continue
-                key = (site.lower(), handle.lower())
-                if key in seen:
-                    continue
-                seen.add(key)
-                jobs.append((site, handle))
-                if len(jobs) >= self.REC_MAX_JOBS:
-                    break
-            if len(jobs) >= self.REC_MAX_JOBS:
-                break
-        self.q.put(("recursive_info", len(jobs)))
-        for index, (site, handle) in enumerate(jobs, start=1):
-            if self.stop_evt.is_set():
-                break
-            self.q.put(("recursive_progress", (index, len(jobs))))
-            try:
-                res = check_site(site, self.sites[site], handle, proxy=proxy)
-            except Exception:
-                continue
-            self.q.put(("recursive", (site, handle, res)))
-
-    def _on_recursive(self, data):
-        site, handle, res = data
-        if res[2] != "found":
-            return
-        key = "%s [%s] depth 2" % (site, handle)
-        if key in self.results:
-            return
-        self.results[key] = {"status": "found", "url": res[1]}
-        w = self._make_row(self.other_box, "%s   @%s   (depth 2)" % (site, handle), self.other_icon)
-        self._set_row(w, "found", res[1])
-        self.other_rows.append(w)
-        self.other_hdr.configure(text="OTHER PLATFORMS  |  %d found" % len(self.other_rows))
-
-    # =====================================================================
-    # LINK CHECK  |  open every URL the run produced and record what came back
-    # ---------------------------------------------------------------------
-    # A row saying "found" is the checker's opinion. This step opens the page
-    # itself: 200 with a page counts as working, a 404 counts as gone, and a
-    # 403, a captcha or a login wall counts as blocked, never as working.
-    # =====================================================================
-    def _found_urls(self):
-        urls = [v.get("url", "") for v in self.results.values()
-                if v.get("status") == "found" and v.get("url")]
-        urls += [r.get("url", "") for r in self.name_site_results if r.get("url")]
-        return [u for u in dict.fromkeys(urls) if u]
-
-    def verify_links(self):
-        urls = self._found_urls()
-        if not urls:
-            self.status_lbl.configure(text="No links to check yet  |  run a search first")
-            return
-        self.status_lbl.configure(text="Opening %d link(s)..." % len(urls))
-        threading.Thread(target=self._links_worker, args=(urls,), daemon=True).start()
-
-    def _links_worker(self, urls):
-        try:
-            import link_check
-        except Exception as e:
-            self.q.put(("links", ("link_check.py is not next to app.py (%s)" % e, None)))
-            return
-        try:
-            res = link_check.check_links(urls, threads=int(self.threads.get()))
-            self.q.put(("links", (link_check.format_report(res), res)))
-        except Exception as e:
-            self.q.put(("links", ("link check failed: %s: %s" % (type(e).__name__, e), None)))
-
-    def _on_links(self, data):
-        text, res = data if isinstance(data, tuple) else (str(data), None)
-        self.link_result = res
-        if res:
-            c = res.get("counts", {})
-            self.status_lbl.configure(
-                text="Links: %d checked  |  works %d  |  404 %d  |  blocked %d  |  other %d"
-                     % (res.get("checked", 0), c.get("works", 0), c.get("gone", 0),
-                        c.get("blocked", 0), c.get("other", 0)))
-        else:
-            self.status_lbl.configure(text="Link check did not run")
-        win = ctk.CTkToplevel(self)
-        win.title("Link check")
-        win.geometry("820x520")
-        win.configure(fg_color=BG)
-        win.transient(self)
-        ctk.CTkLabel(win, text="Every link opened for real", text_color=TEXT, fg_color=BG,
-                     font=ctk_font(18, "bold")).pack(anchor="w", padx=16, pady=(12, 4))
-        out = ctk.CTkTextbox(win, fg_color=CARD, text_color=TEXT, border_width=1,
-                             border_color=BORDER, font=mono_font(13), wrap="none")
-        out.pack(fill="both", expand=True, padx=16, pady=(0, 12))
-        insert_rtl(out, text or "")
-        win.after(120, win.lift)
-
-    # =====================================================================
-    # AI SUMMARY  |  Gemini, and a clean answer when there is no key
-    # =====================================================================
-    def ai_summary(self):
-        if not self.results and not self.name_results:
-            self.status_lbl.configure(text="Run a search first")
-            return
-        key = (os.environ.get("GEMINI_API_KEY") or "").strip()
-        if not key:
-            self.status_lbl.configure(text="No GEMINI_API_KEY  |  the summary is off, everything else works")
-            messagebox.showinfo(
-                APP_NAME,
-                "The AI summary needs a Gemini key in the environment variable "
-                "GEMINI_API_KEY.\n\nNothing else depends on it: the search, the rows and "
-                "the report work without it.")
-            return
-        self.status_lbl.configure(text="Asking Gemini for a summary...")
-        threading.Thread(target=self._summary_worker, args=(key,), daemon=True).start()
-
-    def _summary_lines(self):
-        lines = ["username: %s" % (self.username or "-"),
-                 "sites checked: %d" % SITE_COUNT]
-        for k, v in sorted(self.results.items()):
-            lines.append("%s\t%s\t%s" % (k, v.get("status", ""), v.get("url", "")))
-        for row in self.name_results:
-            lines.append("%s\t%s\t%s" % (row.get("platform", ""), row.get("handle", ""),
-                                           row.get("url", "")))
-        for row in self.name_site_results:
-            lines.append("%s\t%s\t%s" % (row.get("site", ""), row.get("username", ""),
-                                           row.get("url", "")))
-        return "\n".join(lines)
-
-    def _summary_worker(self, key):
-        prompt = ("أنت محلل OSINT. لخص نتيجة البحث دي في 5 سطور عربي مصري بسيط: "
-                  "أهم الحسابات اللي اتلقت، وإيه اللي مش متأكد منه، وخطوة واحدة يقترحها. "
-                  "ماتخترعش أي حساب مش موجود في البيانات.\n\n" + self._summary_lines())
-        body = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
-        url = ("https://generativelanguage.googleapis.com/v1beta/models/"
-               "gemini-2.0-flash:generateContent?key=" + urllib.parse.quote(key))
-        text, error = "", ""
-        try:
-            req = urllib.request.Request(url, data=body,
-                                         headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=45) as r:
-                data = json.loads(r.read().decode("utf-8"))
-            text = (data["candidates"][0]["content"]["parts"][0]["text"] or "").strip()
-        except urllib.error.HTTPError as e:
-            error = "Gemini said %d: %s" % (e.code, e.reason)
-        except Exception as e:
-            error = "Could not reach Gemini: %s: %s" % (type(e).__name__, e)
-        self.q.put(("summary", (text, error)))
-
-    def _on_summary(self, data):
-        text, error = data
-        self.status_lbl.configure(text="Summary ready" if text else (error or "No summary"))
-        win = ctk.CTkToplevel(self)
-        win.title("AI summary")
-        win.geometry("720x420")
-        win.configure(fg_color=BG)
-        win.transient(self)
-        ctk.CTkLabel(win, text="AI summary  |  Gemini", text_color=TEXT, fg_color=BG,
-                     font=ctk_font(18, "bold")).pack(anchor="w", padx=16, pady=(12, 4))
-        out = ctk.CTkTextbox(win, fg_color=CARD, text_color=TEXT, border_width=1,
-                             border_color=BORDER, font=mono_font(14), wrap="word")
-        out.pack(fill="both", expand=True, padx=16, pady=(0, 12))
-        insert_rtl(out, text or error or "")
-        win.after(120, win.lift)
-
     def _set_mode(self, value):
         mode = "username"
         for key, label in MODE_LABELS.items():
@@ -5382,16 +3863,11 @@ class App(ctk.CTk):
                 break
         if mode == self.mode:
             return
-        stopped_note = False
         if self.running or self.name_running:
-            # A tab always switches. If a scan is still going it is stopped
-            # where it stands and what it already found stays on its own tab,
-            # so no tab can ever look frozen.
-            self.stop_evt.set()
-            self.name_stop.set()
-            self.running = False
-            self.name_running = False
-            stopped_note = True
+            if getattr(self, "mode_switch", None) is not None:
+                self.mode_switch.set(MODE_LABELS.get(self.mode, "Username lookup"))
+            self.status_lbl.configure(text="Stop the running search first")
+            return
         self.mode = mode
         if getattr(self, "mode_switch", None) is not None:
             self.mode_switch.set(MODE_LABELS.get(mode, "Username lookup"))
@@ -5400,30 +3876,24 @@ class App(ctk.CTk):
         if mode in tool_tabs.MODES:
             self.opts.pack_forget()
             self.name_opts.pack_forget()
-            self.tool_opts.pack(fill="x", padx=16, pady=(0, 14))
             self.scroll.pack_forget()
             self.name_scroll.pack_forget()
             self.subtitle.configure(text=tool_tabs.MODE_STATUS[mode])
             self.entry.configure(placeholder_text=tool_tabs.MODE_HINT[mode])
             self.tool_panel.out.delete("1.0", "end")
             self.tool_panel.pack(fill="both", expand=True)
-            self.status_lbl.configure(
-                text=("Scan stopped when you switched tabs  |  " if stopped_note else "")
-                     + "Ready  |  Enter to check")
+            self.status_lbl.configure(text="Ready  |  Enter to check")
             return
         self.tool_panel.pack_forget()
-        self.tool_opts.pack_forget()
         if mode == "name":
             self.subtitle.configure(
-                text="Name search  |  the same name as usernames on %d sites" % SITE_COUNT)
+                text="Name search  |  the same name as usernames on 481 sites")
             self.entry.configure(placeholder_text="Enter a display name")
             self.opts.pack_forget()
             self.name_opts.pack(fill="x", padx=16, pady=(0, 8))
             self.scroll.pack_forget()
             self.name_scroll.pack(fill="both", expand=True)
-            self.status_lbl.configure(
-                text=("Scan stopped when you switched tabs  |  " if stopped_note else "")
-                     + "Ready  |  Enter to search  |  Esc stop")
+            self.status_lbl.configure(text="Ready  |  Enter to search  |  Esc stop")
         else:
             self.subtitle.configure(
                 text=f"Username lookup  |  {len(self.sites)} platforms")
@@ -5432,9 +3902,7 @@ class App(ctk.CTk):
             self.opts.pack(fill="x", padx=16, pady=(0, 14))
             self.name_scroll.pack_forget()
             self.scroll.pack(fill="both", expand=True)
-            self.status_lbl.configure(
-                text=("Scan stopped when you switched tabs  |  " if stopped_note else "")
-                     + "Ready  |  Ctrl+E export  |  Ctrl+H history  |  Esc stop")
+            self.status_lbl.configure(text="Ready  |  Ctrl+E export  |  Ctrl+H history  |  Esc stop")
 
     # ---- rows
     def _build_name_rows(self):
@@ -5446,26 +3914,12 @@ class App(ctk.CTk):
         self.name_platform_rows = {}
         self.name_handle_rows = {}
         self.name_results = []
-        self.name_candidates = []
-        self.name_cand_seen = set()
-        for w in list(self.name_cand_rows):
-            try:
-                w["frame"].destroy()
-            except Exception:
-                pass
-        self.name_cand_rows = []
-        if self.name_cand_box is not None:
-            try:
-                self.name_cand_box.destroy()
-            except Exception:
-                pass
-            self.name_cand_box = None
         self.name_platform_stats = {}
         self.name_notes = {}
         self.name_ignored = []
         self._build_name_site_rows()
         for key, pinned in NAME_ORDER:
-            w = self._make_row(self.name_box, pinned, self.icons.get(pinned, self.other_icon))
+            w = self._make_row(self.name_box, pinned, self.icons[pinned])
             self._set_row(w, "waiting")
             w["last"] = w["frame"]
             self.name_platform_rows[key] = w
@@ -5494,8 +3948,6 @@ class App(ctk.CTk):
             left += "  |  refused: " + ", ".join(dead)
         if stats.get("flaky"):
             left += "  |  stopped answering: " + ", ".join(stats["flaky"])
-        if stats.get("missing"):
-            left += "  |  NO ANSWER from " + ", ".join(stats["missing"])
         right = "direct: %d handle(s) read" % stats.get("direct", 0)
         if stats.get("direct_refused"):
             right += "  |  could not read: " + "; ".join(stats["direct_refused"][:3])
@@ -5572,49 +4024,6 @@ class App(ctk.CTk):
         account["source"] = "platform"
         self.name_results.append(account)
 
-    def _name_add_candidates(self, key, cands):
-        """Handles an engine named but never showed a profile page for.
-
-        These are not accounts and they are never given a profile URL: each row
-        shows the handle, the page that named it, and says it is unconfirmed.
-        """
-        if not cands:
-            return
-        if self.name_cand_box is None:
-            self.name_cand_box = ctk.CTkFrame(self.name_box, fg_color=BG)
-            self.name_cand_box.pack(fill="x", pady=(10, 2))
-            ctk.CTkLabel(self.name_cand_box,
-                         text="CANDIDATES  |  named by an engine, no profile page seen",
-                         text_color=AMBER, font=ctk_font(12, "bold"),
-                         anchor="w").pack(anchor="w", padx=2, pady=(0, 2))
-        pinned = dict(NAME_ORDER).get(key, key)
-        added = 0
-        for cand in cands:
-            handle = cand["handle"]
-            dedupe = (key, handle.lower())
-            if dedupe in self.name_cand_seen or (key, handle) in self.name_handle_rows:
-                continue
-            self.name_cand_seen.add(dedupe)
-            w = self._make_row(self.name_cand_box,
-                               "%s   @%s" % (cand.get("name") or handle, handle),
-                               self.icons.get(pinned, self.other_icon))
-            w["status"].configure(text="Unconfirmed", fg=AMBER)
-            w["url"] = cand.get("source_url") or ""
-            domain = urllib.parse.urlsplit(w["url"]).netloc
-            w["link"].configure(text="named on %s" % (domain or "an engine page"))
-            w["open"].configure(text="Source")
-            w["copy"].pack_forget()
-            self._name_badge(w, "the engines named @%s on that page; no profile page was read"
-                             % handle, AMBER)
-            self.name_cand_rows.append(w)
-            self.name_candidates.append(cand)
-            added += 1
-        if added:
-            note = self.name_notes.get(key) or ""
-            self.name_notes[key] = (note + "  ||  " if note else "") + \
-                "%d unconfirmed candidate(s) named by an engine" % len(
-                    [c for c in self.name_candidates if c["platform"] == key])
-
     # ---- run
     def start_name(self):
         if self.name_running:
@@ -5627,7 +4036,6 @@ class App(ctk.CTk):
         global NAME_PROXY
         NAME_PROXY = (self.proxy or "").strip() or None      # Settings -> proxy
         self._build_name_rows()
-        self._github_name_begin(name)
         self.name_stop.clear()
         self.name_running = True
         self.search_btn.configure(state="disabled")
@@ -5683,7 +4091,7 @@ class App(ctk.CTk):
             else:
                 self.name_q.put(("blocked", (platform, detail, stats)))
 
-        # merged pass: the display name, run as usernames on every site
+        # merged pass: the display name, run as usernames on the 481 sites
         if self.name_stop.is_set():
             self.name_q.put(("stopped", None))
             return
@@ -5704,9 +4112,6 @@ class App(ctk.CTk):
         if kind.startswith("cand_"):
             self._on_cand_event(kind, data)
             return
-        if kind == "github_name":
-            self._on_github_name(data)
-            return
         if kind == "searching":
             platform, index, total = data
             self._name_state(platform, "Checking...", MUTED)
@@ -5722,19 +4127,9 @@ class App(ctk.CTk):
             for account in rows:
                 account["engine"] = account.get("engine") or source
                 self._name_add_account(platform, account)
-            missing = stats.get("missing") or []
-            self._name_state(platform,
-                             ("Found %d - incomplete" % len(rows)) if missing
-                             else ("Found %d" % len(rows)),
-                             AMBER if missing else GREEN,
-                             "via %s  |  %s%s" % (
-                                 source, self._name_stage_short(stats),
-                                 ("  |  no answer from " + ", ".join(missing))
-                                 if missing else ""))
+            self._name_state(platform, "Found %d" % len(rows), GREEN,
+                             "via %s  |  %s" % (source, self._name_stage_short(stats)))
             self.name_notes[platform] = self._name_stage_text(stats)
-        elif kind == "candidates":
-            platform, cands = data
-            self._name_add_candidates(platform, cands)
         elif kind == "check":
             platform, handle, text = data
             word, color = self._name_check_word(text)
@@ -5832,7 +4227,7 @@ class App(ctk.CTk):
         if checked:
             parts.append("%d handles checked" % checked)
         if self.name_site_results:
-            parts.append("%d on the %d sites" % (len(self.name_site_results), SITE_COUNT))
+            parts.append(f"{len(self.name_site_results)} on the 481 sites")
         if self.name_cand_stats:
             parts.append("%d usernames" % len(self.name_cand_stats))
         if getattr(self, "name_cand_errors", 0):
@@ -5854,21 +4249,11 @@ class App(ctk.CTk):
         for row in self.name_results:
             lines.append("\t".join([dict(NAME_ORDER).get(row["platform"], row["platform"]),
                                     row["name"], row["handle"], row["url"], row["check"],
-                                    ("%s + %d sites" % (row.get("engine", ""), SITE_COUNT))
-                                    if row.get("source") == "both"
+                                    ("%s + 481 sites" % row.get("engine", "")) if row.get("source") == "both"
                                     else row.get("engine", "")]))
         for row in self.name_site_results:
             lines.append("\t".join([row["site"], "", row["username"], row["url"],
-                                    "found by the %d-site check" % SITE_COUNT, row["source"]]))
-        if self.name_candidates:
-            lines.append("")
-            lines.append("CANDIDATES\tACCOUNT NAME\tUSERNAME\tPAGE THAT NAMED IT\tCHECK\tWHAT THE PAGE SAID")
-            for cand in self.name_candidates:
-                lines.append("\t".join([dict(NAME_ORDER).get(cand["platform"], cand["platform"]),
-                                        cand.get("name") or "", cand["handle"],
-                                        cand.get("source_url", ""),
-                                        "unconfirmed: no profile page seen",
-                                        (cand.get("source_title") or "")[:140]]))
+                                    "found by the 481-site check", row["source"]]))
         for platform, stats in getattr(self, "name_platform_stats", {}).items():
             counts = self._name_counts_text(stats)
             if counts:
@@ -5883,8 +4268,7 @@ class App(ctk.CTk):
         return "\n".join(lines)
 
     def export_name(self):
-        if not self.name_results and not self.name_notes and not self.name_site_results \
-                and not self.name_candidates:
+        if not self.name_results and not self.name_notes and not self.name_site_results:
             messagebox.showinfo(APP_NAME, "Nothing to export yet.")
             return
         name = self.entry.get().strip() or "name_search"
@@ -5905,13 +4289,13 @@ class App(ctk.CTk):
         self.status_lbl.configure(text=f"Saved to {path}")
 
     # =====================================================================
-    # MERGED PASS  |  the same display name, run as usernames on every site
+    # MERGED PASS  |  the same display name, run as usernames on the 481 sites
     # Runs after the Bing pass, on the worker thread, and reports through the
     # same name_q queue so the window never blocks and Stop / Esc still work.
     # =====================================================================
 
     def _name_badge(self, w, text, color=MUTED):
-        """A small source tag under the link: Bing search, the site list, or both."""
+        """A small source tag under the link: Bing search, 481 sites, or both."""
         mid = w["frame"].grid_slaves(row=0, column=1)
         if not mid:
             return
@@ -5956,7 +4340,8 @@ class App(ctk.CTk):
             self.name_q.put(("cand_none", None))
             return
         self.name_q.put(("cand_plan", candidates))
-        sites = dict(self.sites.items())
+        sites = {n: i for n, i in self.sites.items()
+                 if self.adult.get() or not i.get("isNSFW")}
         threads = int(self.threads.get())
         proxy = self.proxy.strip() or None
         for index, candidate in enumerate(candidates, start=1):
@@ -5990,8 +4375,7 @@ class App(ctk.CTk):
         if kind == "cand_plan":
             self.name_cand_plan = list(data)
             self.name_site_hdr.configure(
-                text="USERNAME CHECK  |  %d username(s) on the %d sites"
-                     % (len(data), SITE_COUNT))
+                text="USERNAME CHECK  |  %d username(s) on the 481 sites" % len(data))
             self._name_site_info_text()
         elif kind == "cand_none":
             self.name_cand_none = True
@@ -6006,8 +4390,7 @@ class App(ctk.CTk):
         elif kind == "cand_progress":
             index, total, done, sites = data
             self.status_lbl.configure(
-                text="%d-site check: %d/%d usernames  |  %d / %d sites"
-                     % (SITE_COUNT, index, total, done, sites))
+                text="481-site check: %d/%d usernames  |  %d / %d sites" % (index, total, done, sites))
             self.bar.set(((index - 1) + done / max(sites, 1)) / max(total, 1))
         elif kind == "cand_found":
             site, url, username = data
@@ -6047,37 +4430,495 @@ class App(ctk.CTk):
         self.name_site_info.configure(text=text)
 
     def _name_platform_search(self, platform, name, limit, verify, candidates):
-        """The platform search, then the accounts earlier searches confirmed.
+        """Ask every source, with every spelling and query shape, then keep the hits that resolve.
 
-        A name searched before keeps what the tool already read: a page that
-        answered once stays read, and an account found in an earlier search is
-        not lost because an engine refused this time. The count is then the
-        accounts that carry the searched name, so a login wall cannot put
-        somebody else's account in it.
+        Returns (rows, source_label, state, detail, stats) where state is one of
+        accounts / no_profile / ignored / refused / unknown / stopped, and stats
+        counts what was asked and what came back, so the row can say how many
+        accounts were found and how many pages were actually checked.
         """
-        rows, label, kind, detail, stats = self._name_platform_search_raw(
-            platform, name, limit, verify, candidates)
-        if stats:
-            # a result set missing a source is not a smaller answer: it is an
-            # incomplete one, and the row says so
-            stats["incomplete"] = bool(stats.get("missing"))
-        if kind == "accounts" and rows:
-            try:
-                rows = name_cache_merge(platform, name, rows)
-            except Exception as exc:
-                self.name_refusals.append("cache: %s" % type(exc).__name__)
+        site = NAME_PLATFORMS[platform]["site"]
+        spellings = name_query_names(name)
+        rows, seen = [], set()
+        answered, ignored = [], []
+        source_used = []
+        handles_seen, named_seen = set(), set()
+        stats = {"queries": 0, "answers": 0, "refused": 0, "results": 0,
+                 "on_site": 0, "handles": 0, "matched": 0, "name_missed": 0,
+                 "direct": 0, "direct_missing": 0, "dropped": 0, "found": 0,
+                 "spellings": len(spellings), "per_source": {}, "elapsed": 0.0}
+        started_at = time.time()
+        last_query = [0.0]
+
+        def stopping():
+            return self.name_stop.is_set()
+
+        def pause():
+            """Space engine queries out; Stop interrupts the wait."""
+            wait = NAME_SOURCE_DELAY - (time.time() - last_query[0])
+            last_query[0] = time.time()
+            while wait > 0:
+                if stopping():
+                    return
+                time.sleep(min(0.1, wait))
+                wait -= 0.1
+
+        # ---- Facebook's own name directory, before any engine
+        # facebook.com/public/<First-Last> is Facebook's own list of accounts
+        # carrying that name, and it answers without a login. It is asked first
+        # because it is the only route that finds accounts whose handle has
+        # nothing to do with their name, which is most real people. Each
+        # listing is read on its own page, so a row says whether the page was
+        # read or only listed.
+        directory_rows, directory_note = [], ""
+        if platform == "facebook":
+            directory = name_facebook_public(name)
+            directory_note = directory.get("detail") or ""
+            stats["directory"] = len(directory.get("people") or [])
+            for person in directory.get("people") or []:
+                if stopping():
+                    return [], "", "stopped", "", stats
+                if person.get("match") is False:
+                    stats["name_missed"] += 1
+                    continue
+                key = name_dedupe_key(platform, {"handle": person["handle"],
+                                                 "url": person["url"]})
+                if key in seen:
+                    continue
+                if len(rows) >= limit:
+                    break
+                seen.add(key)
+                handles_seen.add(key)
+                named_seen.add(key)
+                if person.get("read") == "found":
+                    engine = "Facebook's own name directory, page read"
+                    check = "OK"
+                else:
+                    engine = ("Facebook's own name directory (the page itself answers "
+                              "with a login wall)")
+                    check = "reachable (login wall)"
+                row = {"platform": platform,
+                       "name": person.get("name") or person["handle"],
+                       "handle": person["handle"], "url": person["url"],
+                       "check": check, "engine": engine,
+                       "name_match": person.get("match")}
+                rows.append(row)
+                directory_rows.append(row)
+            stats["matched"] = len(named_seen)
+            stats["handles"] = len(handles_seen)
+            stats["name_missed"] = len(handles_seen - named_seen)
+
+        # ---- every question, asked of every engine at once, against a deadline
+        # One refused or slow engine used to decide the whole platform: the loop
+        # asked one source at a time, so a source that answered first with
+        # nothing, or 500'd, left the platform empty. Now every live engine is
+        # asked every question in parallel, a refused engine gets one retry, and
+        # the stage stops on a deadline instead of on one engine's silence.
+        jobs = []
+        for spelling in spellings:
+            for shape_index, query in enumerate(name_query_shapes(platform, spelling)):
+                pages = NAME_PAGES_PER_SHAPE if shape_index < 3 else 1
+                for page in range(pages):
+                    jobs.append((query, page))
+        # the handles the name turns into are asked for too: a profile whose
+        # handle is name-derived is found even when no page title carries the name
+        for handle in name_candidates(name, candidates)[:NAME_DIRECT_MAX]:
+            jobs.append((name_handle_query(platform, handle), 0))
+
+        live_sources = [src for src in NAME_SOURCES if src not in self.name_dead_sources]
+        plan = []
+        for query, page in jobs:
+            for source in live_sources:
+                if len(plan) >= NAME_PLATFORM_QUERY_BUDGET:
+                    break
+                plan.append((source, query, page))
+            if len(plan) >= NAME_PLATFORM_QUERY_BUDGET:
+                break
+
+        deadline = time.time() + NAME_ENGINE_DEADLINE
+        answers, refusals = [], []
+        answer_lock = threading.Lock()
+
+        def ask(source, query, page):
+            """One engine question, with one retry when it is refused."""
+            if stopping() or time.time() >= deadline:
+                return
+            label = NAME_SOURCE_LABEL[source]
+            for attempt in (1, 2):
+                try:
+                    items = name_source_search(source, platform, name, query=query,
+                                               page=page, proxy=name_pool_proxy())
+                except NameBlocked as exc:
+                    if attempt == 1:
+                        time.sleep(0.8)      # one retry before it is called dead
+                        continue
+                    with answer_lock:
+                        refusals.append((label, "refused: %s" % exc))
+                    return
+                except Exception as exc:
+                    if attempt == 1:
+                        time.sleep(0.5)
+                        continue
+                    with answer_lock:
+                        refusals.append((label, "failed: %s" % type(exc).__name__))
+                    return
+                with answer_lock:
+                    answers.append((source, label, query, page, items))
+                return
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=NAME_ENGINE_WORKERS) as pool:
+            futures = [pool.submit(ask, source, query, page) for source, query, page in plan]
+            for future in concurrent.futures.as_completed(futures, timeout=None):
+                if stopping() or time.time() >= deadline:
+                    break
+        stats["queries"] = len(plan)
+
+        for source, label, query, page, items in answers:
+            if stopping():
+                return [], "", "stopped", "", stats
+            if not items:
+                if page == 0 and label not in answered:
+                    answered.append(label)
+                continue
+            stats["answers"] += 1
+            stats["results"] += len(items)
+
+            signature = tuple(sorted(item["url"] for item in items)[:5])
+            repeated = [other for other, seen_sig in self.name_signatures.get(source, {}).items()
+                        if seen_sig == signature]
+            self.name_signatures.setdefault(source, {})[query] = signature
+            on_site = [item for item in items
+                       if name_on_platform(item["url"], NAME_PLATFORMS[platform])]
+            if not on_site:
+                note = ("%s answered %d result(s), none from %s%s"
+                        % (label, len(items), site,
+                           " (same page as %s)" % repeated[0] if repeated else ""))
+                if note not in ignored:
+                    ignored.append(note)
+                continue
+            stats["on_site"] += len(on_site)
+            stats["per_source"][label] = stats["per_source"].get(label, 0) + len(on_site)
+            if label not in answered:
+                answered.append(label)
+            if label not in source_used:
+                source_used.append(label)
+            if label not in stats.setdefault("ok", []):
+                stats["ok"].append(label)
+
+            rejected = []
+            for found in name_rows_for_platform(platform, items, limit, name,
+                                                rejected=rejected):
+                key = name_dedupe_key(platform, found)
+                handles_seen.add(key)
+                named_seen.add(key)
+                if key in seen:
+                    continue
+                seen.add(key)
+                rows.append(found)
+                if len(rows) >= limit:
+                    break
+            for missed in rejected:
+                handles_seen.add(name_dedupe_key(platform, missed))
+            stats["handles"] = len(handles_seen)
+            stats["matched"] = len(named_seen)
+            stats["name_missed"] = len(handles_seen - named_seen)
+            if len(rows) >= limit:
+                break
+
+        for label, why in refusals:
+            stats["refused"] += 1
+            if label in stats.setdefault("ok", []):
+                if label not in stats.setdefault("flaky", []):
+                    stats["flaky"].append(label)
+            elif label not in stats.setdefault("dead", []):
+                stats["dead"].append(label)
+                self.name_refusals.append("%s %s" % (label, why))
+        stats["elapsed"] = round(time.time() - started_at, 1)
+
+        if rows and verify:
+            kept = []
+            ig_pages = {"blocked": False, "found": 0, "missed": 0}
+            for position, row in enumerate(rows, start=1):
+                if stopping():
+                    return [], "", "stopped", "", stats
+                if row.get("check"):
+                    # already read on the platform itself: the directory stage
+                    # opened this page, so it is not fetched a second time
+                    kept.append(row)
+                    continue
+                self.name_q.put(("checking", (platform, position, len(rows))))
+                if platform == "facebook":
+                    verdict = name_fb_check_row(name, row)
+                    check = verdict["check"]
+                    if verdict.get("name"):
+                        row["name"] = verdict["name"]
+                    if verdict.get("canonical"):
+                        row["canonical"] = verdict["canonical"]
+                    if verdict.get("detail"):
+                        row["detail"] = verdict["detail"]
+                elif platform == "instagram" and not ig_pages["blocked"]:
+                    # the page's own name is better evidence than the engine's
+                    # snippet, and it says which handle the account really uses
+                    page = name_ig_page(row["handle"])
+                    if page["state"] == "rate":
+                        ig_pages["blocked"] = True
+                        check = name_verify_link(row["url"], platform)
+                    elif page["state"] == "found":
+                        check = "OK"
+                        ig_pages["found"] += 1
+                        shared = name_display_matches(name, page["name"], row.get("handle") or "")
+                        row["name_match"] = shared
+                        if shared is not False:
+                            row["name"] = page["name"]
+                        # a page whose display name is shorter than the searched
+                        # name still keeps the row: the engine found the whole
+                        # name on the page itself, which is what let it in
+                    elif page["state"] == "missing":
+                        check = "dead (HTTP 404)"
+                    elif page["state"] == "nameless":
+                        # an empty page is not proof the account is gone: the
+                        # row keeps the engine's evidence and says what the page
+                        # itself showed
+                        ig_pages["missed"] += 1
+                        check = "reachable (no name on the page)"
+                        if ig_pages["missed"] >= 3 and not ig_pages["found"]:
+                            ig_pages["blocked"] = True
+                    else:
+                        check = name_verify_link(row["url"], platform)
+                else:
+                    check = name_verify_link(row["url"], platform)
+                self.name_q.put(("check", (platform, row["handle"], check)))
+                row["check"] = check
+                if check.startswith("dead"):
+                    stats["dropped"] += 1
+                    self.name_q.put(("drop", (platform, row["handle"], check)))
+                    continue
+                kept.append(row)
+            rows = kept
+            # two spellings of one account must not be listed twice: the page's
+            # own handle is the account, so it is the dedupe key when known
+            deduped, used_keys = [], set()
+            for row in rows:
+                canonical = str(row.get("canonical") or "").strip().lower()
+                key = ("canon:" + canonical) if canonical else name_dedupe_key(platform, row)
+                if key in used_keys:
+                    continue
+                used_keys.add(key)
+                deduped.append(row)
+            rows = deduped
+        stats["found"] = len(rows)
+        stats["checked"] = len(handles_seen)
+
+        # ---- the platform's own pages, one handle at a time
+        # This runs whenever the search left room, not only when every source
+        # refused: these are the rows read from the platform itself, and an
+        # engine that answered with two results has not finished the platform.
+        direct_rows, direct_missing, direct_unknown = [], 0, []
+        direct_keys = set()
+        archive_checked, archive_note = 0, ""
+        if len(rows) < limit:
+            handles = name_candidates(name, candidates)[:NAME_DIRECT_MAX]
+
+            def keep(entry, shown_name):
+                """Keep a page only when its own name carries the searched name."""
+                shared = name_display_matches(name, shown_name, entry.get("handle") or "")
+                if shared is False:
+                    stats["name_missed"] += 1
+                    return False
+                entry["name_match"] = shared
+                direct_rows.append(entry)
+                return True
+
+            for position, handle in enumerate(handles, start=1):
+                if stopping():
+                    return [], "", "stopped", "", stats
+                if len(rows) + len(direct_rows) >= limit:
+                    break
+                self.name_q.put(("direct", (platform, handle, position, len(handles))))
+                stats["direct"] += 1
+                direct_keys.add(handle.lower())
+
+                # a live read first, when the platform has a route that answers
+                fb_page_state = ""
+                if platform == "facebook":
+                    page = name_facebook_plugin(handle)
+                    if page["state"] == "found" and keep({
+                            "platform": platform,
+                            "name": page.get("name") or handle,
+                            "handle": handle, "url": page["url"],
+                            "check": "OK",
+                            "engine": "live Facebook page via the public page plugin",
+                            "name_match": None}, page.get("name")):
+                        continue
+                    # the page itself, read the way a browser reads it: it often
+                    # shows the account's own name, and its landing URL says
+                    # which account an old vanity handle now points at
+                    own = name_fb_page(handle)
+                    fb_page_state = own["state"]
+                    if own["state"] == "found":
+                        if keep({"platform": platform,
+                                 "name": own.get("name") or handle,
+                                 "handle": handle, "url": own["url"],
+                                 "check": "OK", "canonical": own.get("canonical"),
+                                 "engine": "live Facebook page",
+                                 "name_match": None}, own.get("name")):
+                            continue
+                        continue        # the page names someone else
+                    if own["state"] == "missing":
+                        direct_missing += 1
+                        continue
+
+                if platform == "instagram":
+                    # the account's own page first: it answers with the name the
+                    # account shows, which is what decides a guessed handle
+                    own = name_ig_page(handle)
+                    if own["state"] == "found":
+                        if keep({"platform": platform,
+                                 "name": own.get("name") or handle,
+                                 "handle": own.get("handle") or handle,
+                                 "url": own["url"], "check": "OK",
+                                 "canonical": own.get("handle"),
+                                 "engine": "live Instagram page, name read from the page",
+                                 "name_match": None}, own.get("name")):
+                            continue
+                        continue        # the page names someone else
+                    live = name_dumpor_profile(handle)
+                    if live["state"] == "found":
+                        extra = ("  |  %s followers" % live["followers"]) if live.get("followers") else ""
+                        if keep({"platform": platform,
+                                 "name": live.get("name") or handle,
+                                 "handle": handle, "url": live["url"],
+                                 "check": "OK",
+                                 "engine": "live Instagram profile via dumpor mirror%s" % extra,
+                                 "name_match": None}, live.get("name")):
+                            continue
+                    # a second mirror, because dumpor misses some real accounts
+                    mirror = name_igview_profile(handle)
+                    if mirror["state"] == "found":
+                        extra = ("  |  %s followers" % mirror["followers"]) \
+                            if mirror.get("followers") else ""
+                        # this route prints no display name, so there is no name
+                        # to check; the row says so instead of implying a match
+                        if keep({"platform": platform,
+                                 "name": handle,
+                                 "handle": handle, "url": mirror["url"],
+                                 "check": "OK",
+                                 "engine": "live Instagram via insta-stories-viewer, "
+                                           "no name shown%s" % extra,
+                                 "name_match": None}, ""):
+                            continue
+
+                # archived copy next: it answers when the live routes do not, and
+                # every row it produces says snapshot
+                if platform in NAME_ARCHIVE and archive_checked < NAME_ARCHIVE_MAX:
+                    archive_checked += 1
+                    archived = name_archive_profile(platform, handle)
+                    if archived["state"] == "found":
+                        extra = (" (%s)" % archived["followers"]) if archived.get("followers") else ""
+                        if keep({"platform": platform,
+                                 "name": archived.get("name") or handle,
+                                 "handle": handle, "url": archived["url"],
+                                 "check": "OK",
+                                 "engine": "Wayback archive, captured %s%s - not a live check"
+                                           % (archived.get("captured", "?"), extra),
+                                 "name_match": None}, archived.get("name")):
+                            continue
+                    if archived["state"] in ("unknown", "archived") and archived.get("detail"):
+                        archive_note = archived["detail"]
+
+                if platform == "facebook" and fb_page_state:
+                    # the page was already read above: a login wall or a page with
+                    # no name on it is that same answer, not a second check
+                    detail = ("the page answers with a login wall"
+                              if fb_page_state == "wall" else "the page shows no profile name")
+                    if detail not in direct_unknown:
+                        direct_unknown.append(detail)
+                    stats.setdefault("direct_refused", []).append("%s: %s" % (handle, detail))
+                    continue
+
+                verdict = name_direct_profile(platform, handle)
+                if verdict["state"] == "found":
+                    keep({"platform": platform,
+                          "name": verdict.get("name") or handle,
+                          "handle": handle, "url": verdict["url"],
+                          "check": "OK", "engine": "direct check",
+                          "name_match": None}, verdict.get("name"))
+                elif verdict["state"] == "missing":
+                    direct_missing += 1
+                else:
+                    if verdict.get("detail") not in direct_unknown:
+                        direct_unknown.append(verdict.get("detail") or "no readable page")
+                    stats.setdefault("direct_refused", []).append(
+                        "%s: %s" % (handle, verdict.get("detail") or "no readable page"))
+                    if verdict.get("fatal") and platform not in NAME_LIVE_ROUTES:
+                        break                    # the whole platform answers this way
+
+        # every exit from here reports what was really looked at, including the
+        # handles read on the platform itself when they found nothing
+        stats["checked"] = len(handles_seen | direct_keys)
+        rows = name_sort_rows(rows)
+
+        if direct_rows:
+            for entry in direct_rows:
+                key = name_dedupe_key(platform, entry)
+                if key in seen:
+                    continue
+                seen.add(key)
+                rows.append(entry)
             stats["found"] = len(rows)
-        return rows, label, kind, detail, stats
+            stats["checked"] = len(handles_seen | direct_keys)
+            archived_rows = [r for r in direct_rows
+                             if str(r.get("engine", "")).startswith("Wayback archive")]
+            live_rows = [r for r in direct_rows
+                         if str(r.get("engine", "")).startswith("live ")]
+            if live_rows and len(live_rows) == len(direct_rows):
+                label = "live profile check"
+            elif live_rows and archived_rows:
+                label = "live check + saved copy"
+            elif archived_rows and len(archived_rows) == len(direct_rows):
+                label = "saved copy"
+            elif archived_rows:
+                label = "archive + direct check"
+            else:
+                label = "direct check"
+            if source_used:
+                label = " + ".join(source_used + [label])
+            if directory_rows:
+                label = "Facebook name directory + " + label
+            return rows, label, "accounts", "", stats
 
-    def _name_platform_search_raw(self, platform, name, limit, verify, candidates):
-        """The search itself lives in name_stable_platform, which name_run.py
-        calls too: one path, so the card and a headless run cannot drift."""
-        return name_stable_platform(
-            platform, name, limit, verify, candidates,
-            emit=self.name_q.put, stop=self.name_stop.is_set,
-            dead_sources=self.name_dead_sources, refusals=self.name_refusals,
-            signatures=self.name_signatures)
+        if rows:
+            # the search found them and nothing on the platform itself added to
+            # them: report what the search gave, never drop it for a blind route
+            if directory_rows:
+                label = "Facebook name directory"
+                if source_used:
+                    label += " + " + " + ".join(source_used)
+                return name_sort_rows(rows), label, "accounts", "", stats
+            return rows, " + ".join(source_used) or "search", "accounts", "", stats
 
+        if direct_unknown:
+            detail = direct_unknown[0]
+            if archive_note:
+                detail = "%s (archive: %s)" % (direct_unknown[0], archive_note)
+            if directory_note:
+                detail = "%s (%s)" % (detail, directory_note)
+            if answered:
+                detail = ("searched with %s, then read %d handle(s) on the platform itself: %s"
+                          % (", ".join(answered), stats["direct"], detail))
+            return [], "", "unknown", detail, stats
+        if direct_missing:
+            detail = "%d username(s) checked directly had no profile" % direct_missing
+            if answered:
+                detail = "searched with %s: no profile page for this name; " % ", ".join(answered) + detail
+            return [], "", "no_profile", detail, stats
+        if answered:
+            return [], "", "no_profile", \
+                "searched with %s: no profile page for this name" % ", ".join(answered), stats
+        if ignored:
+            return [], "", "ignored", "; ".join(ignored + self.name_refusals[-2:]), stats
+        return [], "", "refused", \
+            "; ".join(self.name_refusals[-3:]) or "every search source refused", stats
 
     def _name_add_site_hit(self, site, url, username):
         bing_key = self._name_bing_key(site)
@@ -6090,16 +4931,14 @@ class App(ctk.CTk):
                     w = self.name_handle_rows.get((bing_key, row["handle"]))
                     if w is not None and "source_lbl" in w:
                         w["source_lbl"].configure(
-                            text="%s + %d sites" % (row.get("engine", "search"), SITE_COUNT),
-                            fg=GREEN)
+                            text="%s + 481 sites" % row.get("engine", "search"), fg=GREEN)
                     return
         w = self._make_row(self.name_site_box, "%s   @%s" % (site, username), self.web_icon)
         self._set_row(w, "found", url)
-        self._name_badge(w, "%d sites  |  found as @%s" % (SITE_COUNT, username))
+        self._name_badge(w, "481 sites  |  found as @%s" % username)
         self.name_site_rows.append(w)
         self.name_site_results.append({"site": site, "username": username, "url": url,
-                                       "source": "%d sites" % SITE_COUNT})
+                                       "source": "481 sites"})
 
 if __name__ == "__main__":
     App().mainloop()
-
