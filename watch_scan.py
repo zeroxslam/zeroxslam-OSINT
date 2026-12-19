@@ -37,6 +37,11 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 
 CRTLOG = "https://crtlog.com/api/v1/query"
+# crtlog's documented limits: anonymous 20 searches a day and 1 per 5 s,
+# with an API key 500 a day and 1 per second. A rate limit does not clear by
+# retrying inside one run, so the scan stops and says so instead of grinding.
+CRTLOG_KEY = os.environ.get("CRTLOG_API_KEY", "").strip()
+CRTLOG_SPACING = 1.05 if CRTLOG_KEY else 5.2
 CRTSH = "https://crt.sh/"
 RDAP = "https://www.rdap.net/domain/"
 
@@ -64,17 +69,19 @@ def fetch(url, timeout=30, tries=3, backoff=6.0):
     last = None
     for attempt in range(tries):
         try:
-            req = urllib.request.Request(url, headers={
-                "User-Agent": UA,
-                "Accept": "application/json",
-            })
+            headers = {"User-Agent": UA, "Accept": "application/json"}
+            if CRTLOG_KEY and url.startswith("https://crtlog.com/"):
+                headers["Authorization"] = "Bearer " + CRTLOG_KEY
+            req = urllib.request.Request(url, headers=headers)
             with urllib.request.urlopen(req, timeout=timeout) as r:
                 return r.read().decode("utf-8", "replace"), r.status
         except urllib.error.HTTPError as e:
             last = e
             if e.code in (400, 401, 403, 404):
                 return None, e.code
-            if e.code in (429, 500, 502, 503, 504):
+            if e.code == 429:
+                return None, 429
+            if e.code in (500, 502, 503, 504):
                 time.sleep(backoff * (attempt + 1))
                 continue
         except Exception as e:  # timeouts, resets, dns
@@ -120,10 +127,13 @@ def crtlog_brand(token, per_brand, max_pages, pause):
     health = "ok"
     while pages < max_pages:
         q = "%s?q=%s&limit=%d&offset=%d" % (
-            CRTLOG, urllib.parse.quote(token), per_brand, offset)
+            CRTLOG, urllib.parse.quote(token), min(per_brand, 1000), offset)
         body, status = fetch(q)
         if body is None:
-            health = "failed" if status in (0, 403, 429, 500, 502, 503) else "degraded"
+            if status == 429:
+                health = "rate_limited"
+            else:
+                health = "failed" if status in (0, 403, 500, 502, 503) else "degraded"
             break
         try:
             data = json.loads(body)
@@ -413,11 +423,12 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     ap.add_argument("--brands", default=os.path.join(here, "watch_brands.json"))
     ap.add_argument("--out", default="watchlist.json")
-    ap.add_argument("--per-brand", type=int, default=500)
-    ap.add_argument("--max-pages", type=int, default=3)
+    ap.add_argument("--per-brand", type=int, default=1000)
+    ap.add_argument("--max-pages", type=int, default=1)
     ap.add_argument("--enrich-limit", type=int, default=250)
     ap.add_argument("--entry-limit", type=int, default=60)
     ap.add_argument("--pause", type=float, default=0.5)
+    ap.add_argument("--max-seconds", type=int, default=1500)
     ap.add_argument("--skip-crtsh", action="store_true")
     ap.add_argument("--window-days", type=int, default=120)
     ap.add_argument("--panel-workers", type=int, default=8)
@@ -447,6 +458,15 @@ def main():
         source_health["crtlog"]["names"] += len(names)
         print("[%d/%d] crtlog %-14s %5d names (%s)" % (i, len(brands), brand["token"], len(names), health),
               file=sys.stderr)
+        if health == "rate_limited":
+            print("crtlog rate limit reached at brand %d of %d. Anonymous access allows 20 searches a day; "
+                  "set CRTLOG_API_KEY for 500 a day. Stopping the brand loop here."
+                  % (i, len(brands)), file=sys.stderr)
+            break
+        if time.time() - started > args.max_seconds:
+            print("time budget of %d s reached after brand %d of %d; stopping the brand loop here."
+                  % (args.max_seconds, i, len(brands)), file=sys.stderr)
+            break
         if not args.skip_crtsh and crtsh_failures < 3:
             cnames, chealth = crtsh_brand(brand["token"])
             if chealth != "ok":
@@ -462,6 +482,7 @@ def main():
                 if n not in all_names:
                     all_names[n] = nb
             time.sleep(args.pause)
+        time.sleep(CRTLOG_SPACING)
 
     # ---- matching ----
     brand_tokens = [(b["token"].lower(), b) for b in brands]
