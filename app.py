@@ -4250,8 +4250,12 @@ class App(ctk.CTk):
             # each platform gets a fair share of what is left, so one slow
             # platform cannot eat the whole run and leave the next unsearched
             left = self.name_run_deadline - time.time()
-            share = (left - 2.0) / max(1, total - index)
-            self.name_platform_deadline = time.time() + max(6.0, share)
+            # a platform is not cut to a slice of the run: it gets the whole
+            # remaining budget and stops when its own stages are done. The
+            # platforms are searched in value order (Instagram, Facebook,
+            # Snapchat, X), so the ones that return rows are asked first and X
+            # only gets what is left over
+            self.name_platform_deadline = self.name_run_deadline
             self.name_q.put(("searching", (platform, index, total)))
             rows, source, state, detail, stats = self._name_platform_search(
                 platform, name, limit, verify, candidates)
