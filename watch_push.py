@@ -85,8 +85,9 @@ def merge_dataset(dataset: dict, stored: dict | None, store: dict, new_entries: 
     funnel["ct_names_seen"] = max(HISTORICAL_NAMES, len(store))
     if isinstance(old.get("registrable_domains"), int):
         funnel["registrable_domains"] = old["registrable_domains"] + new_entries
-    if isinstance(old.get("brand_plus_lure"), int):
-        funnel["brand_plus_lure"] = old["brand_plus_lure"] + new_entries
+    run_funnel = dataset.get("funnel") or {}
+    if isinstance(run_funnel.get("brand_plus_lure"), int):
+        funnel["brand_plus_lure"] = run_funnel["brand_plus_lure"]
     if isinstance(old.get("enriched"), int):
         funnel["enriched"] = old["enriched"] + new_entries
 
@@ -106,6 +107,18 @@ def merge_dataset(dataset: dict, stored: dict | None, store: dict, new_entries: 
         else:
             by_domain[row["domain"]] = row
             added += 1
+    # a row survives only if the brand word sits at a label boundary in the name
+    # that actually matched, so KV holds the same rows the page's rule would keep
+    from watch_scan import brand_in_name
+    kept = {}
+    for domain, row in by_domain.items():
+        token = row.get("brand_token") or row.get("brand_id") or ""
+        name = row.get("matched_name") or domain
+        if token and brand_in_name(token, name):
+            kept[domain] = row
+    dropped = len(by_domain) - len(kept)
+    by_domain = kept
+
     # every row carries the eight fields the card reads, with an explicit empty
     # value where we do not know it. cert_date is the certificate's own date and
     # never the domain's registration date: a certificate date that is really a
@@ -148,6 +161,7 @@ def merge_dataset(dataset: dict, stored: dict | None, store: dict, new_entries: 
         "new_names_this_run": new_names,
         "seen_again_this_run": seen_again,
         "new_entries_this_run": added,
+        "rows_dropped_by_brand_rule": dropped,
         "note": ("Names are kept once and never removed. ct_names_seen is the number of "
                  "names in the store, never less than the 15,288 the site showed before "
                  "the store existed."),
