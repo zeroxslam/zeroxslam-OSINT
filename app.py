@@ -2870,6 +2870,11 @@ def name_sort_rows(rows):
     read as a match, which is the one thing these rows must not do.
     """
     good, unsure, weak = [], [], []
+    def order(row):
+        """The same rows in the same order on every run."""
+        handle = str(row.get("handle") or "").lower()
+        return (len(handle), handle, str(row.get("url") or "").lower())
+
     for row in rows:
         state = row.get("name_match")
         if state is False:
@@ -2879,7 +2884,7 @@ def name_sort_rows(rows):
             unsure.append(row)
         else:
             good.append(row)
-    return good + unsure + weak
+    return sorted(good, key=order) + sorted(unsure, key=order) + sorted(weak, key=order)
 
 
 def name_dedupe_key(platform, row):
@@ -4852,15 +4857,11 @@ class App(ctk.CTk):
                     continue
                 seen.add(key)
                 rows.append(found)
-                if len(rows) >= limit:
-                    break
             for missed in rejected:
                 handles_seen.add(name_dedupe_key(platform, missed))
             stats["handles"] = len(handles_seen)
             stats["matched"] = len(named_seen)
             stats["name_missed"] = len(handles_seen - named_seen)
-            if len(rows) >= limit:
-                break
 
         for label, why in refusals:
             stats["refused"] += 1
@@ -5008,8 +5009,10 @@ class App(ctk.CTk):
                 direct_rows.append(entry)
                 return True
 
-            archive_slots = {"left": NAME_ARCHIVE_MAX}
-            archive_lock = threading.Lock()
+            # the archive is asked about a fixed set of handles, in list order:
+            # handing the slots out by thread arrival made the result depend on
+            # which page happened to answer first
+            archive_handles = set(handles[:NAME_ARCHIVE_MAX])
             direct_deadline = cap(NAME_DIRECT_DEADLINE)
 
             def probe(handle):
@@ -5085,11 +5088,7 @@ class App(ctk.CTk):
 
                 # archived copy next: it answers when the live routes do not
                 if platform in NAME_ARCHIVE:
-                    with archive_lock:
-                        take = archive_slots["left"] > 0
-                        if take:
-                            archive_slots["left"] -= 1
-                    if take:
+                    if handle in archive_handles:
                         archived = name_archive_profile(platform, handle)
                         if archived["state"] == "found":
                             extra = (" (%s)" % archived["followers"]) if archived.get("followers") else ""
@@ -5167,7 +5166,10 @@ class App(ctk.CTk):
         # every exit from here reports what was really looked at, including the
         # handles read on the platform itself when they found nothing
         stats["checked"] = len(handles_seen | direct_keys)
-        rows = name_sort_rows(rows)
+        # the list is cut to the platform's limit once, in a fixed order: cutting
+        # it while answers were still arriving made the kept rows depend on which
+        # engine happened to reply first
+        rows = name_sort_rows(rows)[:max(int(limit), 1)]
 
         if direct_rows:
             for entry in direct_rows:
@@ -5251,6 +5253,54 @@ class App(ctk.CTk):
         self.name_site_rows.append(w)
         self.name_site_results.append({"site": site, "username": username, "url": url,
                                        "source": "481 sites"})
+
+# =====================================================================
+# STABLE HEADLESS PATH  (name_run.py calls this)
+# ---------------------------------------------------------------------
+# One code path for the name search: this builds the smallest possible
+# stand-in for the app object and calls the same _name_platform_search the
+# name tab calls, so a headless run and the number on the screen cannot
+# drift apart. The rows come back in a fixed order (the same rows in the
+# same order for the same name), and every source that refused is listed in
+# stats["missing"] instead of being hidden.
+# =====================================================================
+
+def name_stable_platform(platform, name, limit=NAME_LIMIT_DEFAULT, verify=True,
+                         candidates=None, refusals=None):
+    """rows, label, state, detail, stats for one platform, with no GUI."""
+    import queue as _queue
+    import threading as _threading
+
+    stand_in = App.__new__(App)
+    stand_in.name_q = _queue.Queue()
+    stand_in.name_stop = _threading.Event()
+    stand_in.name_dead_sources = set()
+    stand_in.name_refusals = []
+    stand_in.name_signatures = {}
+    if candidates is None:
+        candidates = NAME_CAND_DEFAULT
+    rows, label, state, detail, stats = App._name_platform_search(
+        stand_in, platform, name, limit, verify, candidates)
+
+    # drain what the search would have shown on screen; nothing is lost
+    while True:
+        try:
+            stand_in.name_q.get_nowait()
+        except Exception:
+            break
+
+    if refusals is not None:
+        refusals.extend(stand_in.name_refusals)
+    stats = dict(stats or {})
+    refused = []
+    for entry in stand_in.name_refusals:
+        head = str(entry).split(" refused")[0].split(" failed")[0].strip()
+        if head and head not in refused:
+            refused.append(head)
+    stats["missing"] = sorted(refused)
+    rows = sorted(rows or [], key=lambda r: str(r.get("handle") or "").lower())
+    return rows, label, state, detail, stats
+
 
 if __name__ == "__main__":
     App().mainloop()
