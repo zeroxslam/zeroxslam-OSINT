@@ -58,6 +58,7 @@ HOLD = {
     "technical-service-portal-test-vodafone.de": "reads like Vodafone's own test portal; AWS nameservers",
     "cytamobile-vodafone.com": "Cyta's Vodafone Cyprus joint venture, not an impersonation",
     "orange.co.th": "Orange Thailand is plausible; CSC corporate DNS like orange.eg",
+    "hdb.gov.sg": "Singapore's Housing and Development Board; the acronym collides with the bank and the domain is a government site",
 }
 
 _ns_cache = {}
