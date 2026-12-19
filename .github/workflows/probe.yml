@@ -1,17 +1,29 @@
 name: probe
+
+# Manual only. Says whether each certificate source is answering right now, so a
+# scan that reports "source leg missing" can be checked before the next run.
 on: workflow_dispatch
+
 permissions:
   contents: read
+
 jobs:
   probe:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: crtlog reachability
+      - name: certificate sources
         run: |
-          for t in blnk mogo drive; do
-            printf '%s ' "$t"
-            curl -s -o /dev/null -w "crtlog %{http_code} %{time_total}s\n" -A "checklink-watch/1.0" "https://crtlog.com/api/v1/query?q=$t&limit=100&offset=0"
-          done
-          printf 'crtsh '
-          curl -s -o /dev/null -w "%{http_code} %{time_total}s\n" "https://crt.sh/?q=blnk&output=json"
+          set +e
+          echo "== crtlog (keyword index)"
+          curl -s -o /dev/null -m 30 -w "crtlog %{http_code} %{time_total}s\n" \
+            -A "checklink-watch/1.0 (+https://zeroxslam.github.io)" \
+            "https://crtlog.com/api/v1/query?q=blnk&limit=1000&offset=0"
+          echo "== crt.sh (keyword index, the big one)"
+          curl -s -o /dev/null -m 45 -w "crtsh %{http_code} %{time_total}s\n" \
+            "https://crt.sh/?q=%25blnk%25&output=json"
+          echo "== live tail (public CT log)"
+          curl -s -o /dev/null -m 20 -w "ct_log_list %{http_code} %{time_total}s\n" \
+            "https://www.gstatic.com/ct/log_list/v3/log_list.json"
+          curl -s -m 20 "https://ct.googleapis.com/logs/us1/argon2026h2/ct/v1/get-sth" | head -c 120
+          echo

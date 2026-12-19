@@ -26,16 +26,28 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install the one dependency
-        run: python -m pip install --quiet requests
+      - name: Install the two dependencies
+        run: python -m pip install --quiet requests cryptography
 
       - name: Scan the certificate logs
+        env:
+          CRTLOG_API_KEY: ${{ secrets.CRTLOG_API_KEY }}
         run: python watch_scan.py --out watchlist.json
 
+      # The uploader refuses on its own when a source leg was missing, so a bad
+      # day keeps the numbers the site already shows instead of replacing them.
       - name: Push to the Worker
         env:
           CHECKLINK_WATCH_TOKEN: ${{ secrets.WATCH_TOKEN }}
-        run: python watch_upload.py --file watchlist.json
+        run: |
+          set +e
+          python watch_upload.py --file watchlist.json
+          code=$?
+          if [ $code -eq 3 ]; then
+            echo "::warning::a certificate source was down, so the site keeps the numbers it already shows"
+            exit 0
+          fi
+          exit $code
 
       - name: Keep the last run for a week
         if: always()
