@@ -34,6 +34,8 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+from watch_acronym_rule import would_drop
+
 try:
     from cryptography import x509
 except ImportError:  # the live tail needs it; the other two legs do not
@@ -70,6 +72,7 @@ TWO_LEVEL = {
 }
 
 FOUND_AT = dt.datetime.now(dt.timezone.utc).date()
+AGE_LIMIT_DAYS = 730
 
 
 def fetch(url, timeout=30, tries=3, backoff=6.0):
@@ -761,7 +764,7 @@ def main():
         print("panel pass: %d domains in %.1fs" % (len(todo), time.time() - t0), file=sys.stderr)
 
     entries = []
-    listed = review = dead = 0
+    listed = review = dead = aged = 0
     for domain, (brand, lures, first, matched_name) in enrich:
         rd = results.get(domain) or {}
         if not rd.get("ok") and rd.get("status") == 404:
@@ -775,6 +778,12 @@ def main():
                 first_seen = None
         entry = build_entry(domain, brand, lures, first_seen, rd if rd.get("ok") else None, None,
                             panels.get(domain), matched_name)
+        # an old domain that has carried the brand word for years is far more
+        # likely the brand's own or a long-standing unrelated holder than a fresh
+        # impersonation, so it does not become a row at all
+        if would_drop(entry, AGE_LIMIT_DAYS)[0]:
+            aged += 1
+            continue
         entries.append(entry)
         if entry["state"] == "listed":
             listed += 1
