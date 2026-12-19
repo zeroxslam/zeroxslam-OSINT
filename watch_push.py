@@ -127,7 +127,7 @@ def merge_dataset(dataset: dict, stored: dict | None, store: dict, new_entries: 
     checked = 0
     for domain, row in list(by_domain.items()):
         verdict = row.get("ownership")
-        if verdict not in ("theirs", "not_theirs", "unknown") and checked < MAX_OWNERSHIP_CHECKS:
+        if verdict not in ("theirs", "not_theirs", "unknown", "public_institution") and checked < MAX_OWNERSHIP_CHECKS:
             hint = (row.get("panel") or {}).get("ssl_issuer") if isinstance(row.get("panel"), dict) else None
             res = ownership_check(domain, row.get("brand_token") or row.get("brand_id"),
                                   row.get("brand_domain"), hint)
