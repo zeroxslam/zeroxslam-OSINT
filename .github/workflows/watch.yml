@@ -1,7 +1,9 @@
 name: certificate watch
 
 # One scan window a day, then push the result to the checklink-watch Worker.
-# Nothing else runs here: no site build, no deploy.
+# The run is additive: newly seen certificate names are merged into the store the
+# Worker keeps, so the number on the site only ever goes up. Nothing else runs
+# here: no site build, no deploy.
 on:
   schedule:
     # 04:30 UTC = 06:30 in Cairo, before the day starts.
@@ -34,6 +36,9 @@ jobs:
           CRTLOG_API_KEY: ${{ secrets.CRTLOG_API_KEY }}
         run: python watch_scan.py --out watchlist.json --names-out names.json
 
+      - name: What each row answers today
+        run: python watch_live_state.py --file watchlist.json
+
       # The run is additive: new certificate names are merged into the store the
       # Worker keeps, so the number never goes down. When no source answers at
       # all, the uploader sends nothing and the site keeps what it already shows.
@@ -55,6 +60,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: watchlist
-          path: watchlist.json
+          path: |
+            watchlist.json
+            names.json
           if-no-files-found: ignore
           retention-days: 7
