@@ -19,10 +19,17 @@ Run it exactly like the uploader:
 """
 
 import json
+import os
 import sys
 
 import watch_upload as U
-from watch_upload import BRANDS_FILE, HISTORICAL_NAMES, MAX_ENTRIES, UploadError
+
+# everything this file needs, defined here: the uploader module changes less
+# often than the merge does, and a missing name there must not break the push
+HISTORICAL_NAMES = 15288
+MAX_ENTRIES = 5000
+UploadError = U.UploadError
+BRANDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_brands.json")
 
 CARD_FIELDS = ("domain", "brand", "brand_domain", "cert_date", "issuer",
                "source_url", "lures", "live_state")
