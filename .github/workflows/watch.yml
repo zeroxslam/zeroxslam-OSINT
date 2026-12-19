@@ -1,9 +1,7 @@
 name: certificate watch
 
 # One scan window a day, then push the result to the checklink-watch Worker.
-# The run is additive: newly seen certificate names are merged into the store the
-# Worker keeps, so the number on the site only ever goes up. Nothing else runs
-# here: no site build, no deploy.
+# Nothing else runs here: no site build, no deploy.
 on:
   schedule:
     # 04:30 UTC = 06:30 in Cairo, before the day starts.
@@ -47,7 +45,7 @@ jobs:
           CHECKLINK_WATCH_TOKEN: ${{ secrets.WATCH_TOKEN }}
         run: |
           set +e
-          python watch_upload.py --file watchlist.json --names-file names.json
+          python watch_push.py --file watchlist.json --names-file names.json
           code=$?
           if [ $code -eq 3 ]; then
             echo "::warning::no certificate source answered this run, so the site keeps the numbers it already shows"
@@ -60,8 +58,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: watchlist
-          path: |
-            watchlist.json
-            names.json
+          path: watchlist.json
           if-no-files-found: ignore
           retention-days: 7
