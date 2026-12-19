@@ -20,7 +20,7 @@ everything else is the original author's.
 
 <img src="docs/screenshots/sadie-sink-name-search.png" alt="بحث بالاسم — Sadie Sink" width="900">
 
-**بحث بالاسم** — "Sadie Sink" رجّع 11 حساب انستجرام و8 فيسبوك و5 سناب شات.
+**بحث بالاسم** — "Sadie Sink" رجّع حسابات انستجرام.
 
 <img src="docs/screenshots/cristiano-ronaldo-name-search.png" alt="بحث بالاسم — Cristiano Ronaldo" width="900">
 
@@ -243,6 +243,7 @@ the Sherlock notice as well as this fork's.
 The site entries in `data.json` that were imported from **Maigret** keep
 Maigret's MIT terms: see [CREDITS.md](CREDITS.md) for what was taken, who wrote
 it, and Maigret's full licence text with its copyright line.
+
 
 
 
