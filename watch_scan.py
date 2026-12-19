@@ -689,16 +689,19 @@ def main():
     matched = {}          # registrable domain -> (brand, lures, first_seen)
     owned = set()
     for name in all_names:
-        hit_brand = None
-        for token, brand in brand_tokens:
-            if brand_in_name(token, name):
-                hit_brand = brand
-                break
-        if not hit_brand:
-            continue
+        # the brand word has to be in the domain people would visit, not in a
+        # subdomain of somebody else's domain: contact.heineken.nl is Heineken's
+        # own host and says nothing about heineken.nl belonging to "Contact".
         reg = registrable(name)
         if reg in official:
             owned.add(reg)
+            continue
+        hit_brand = None
+        for token, brand in brand_tokens:
+            if brand_in_name(token, reg):
+                hit_brand = brand
+                break
+        if not hit_brand:
             continue
         lures = [w for w in LURES if w in name]
         if not lures:
