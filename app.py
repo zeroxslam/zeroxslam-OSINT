@@ -444,9 +444,9 @@ def flash_taskbar(window):
 # =====================================================================
 
 NAME_PROXY = None                     # set from the tool's Settings -> proxy field
-NAME_SEARCH_DELAY = 5.0          # seconds between platform queries
-NAME_REQUEST_TIMEOUT = 12
-NAME_VERIFY_TIMEOUT = 8
+NAME_SEARCH_DELAY = 0.8          # seconds between two platforms
+NAME_REQUEST_TIMEOUT = 10
+NAME_VERIFY_TIMEOUT = 6
 NAME_LIMIT_DEFAULT = 30          # accounts per platform
 NAME_MAX_LIMIT = 100
 NAME_PLATFORM_QUERY_BUDGET = 72  # engine queries per platform: every spelling and shape
@@ -1015,12 +1015,14 @@ NAME_SOURCE_LABEL = {"bingrss": "Bing RSS", "duckduckgo": "DuckDuckGo", "yahoo":
                      "yandex": "Yandex", "startpage": "Startpage"}
 NAME_SOURCE_DELAY = 1.5                  # seconds between two sources, same platform
 NAME_ENGINE_WORKERS = 10                 # engine questions asked at the same time
-NAME_ENGINE_DEADLINE = 12.0              # seconds; one slow engine cannot hold the run
+NAME_ENGINE_DEADLINE = 8.0              # seconds; one slow engine cannot hold the run
 NAME_DIRECT_WORKERS = 8                  # profile pages read at the same time
-NAME_DIRECT_DEADLINE = 10.0              # seconds for the per-handle reads
-NAME_DIRECT_GRACE = 2.0                  # let a read that already started finish
+NAME_DIRECT_DEADLINE = 7.0              # seconds for the per-handle reads
+NAME_DIRECT_GRACE = 1.0                  # let a read that already started finish
+NAME_RUN_CEILING = 45.0                  # seconds for the whole name search, all platforms
+NAME_SOURCE_REFUSALS_MAX = 3             # refusals before an engine is dropped for the run
 NAME_VERIFY_WORKERS = 10                 # row pages read at the same time
-NAME_VERIFY_DEADLINE = 8.0               # seconds for the whole row-verify stage
+NAME_VERIFY_DEADLINE = 5.0               # seconds for the whole row-verify stage
 NAME_DDG_URL = "https://html.duckduckgo.com/html/"
 NAME_DDG_LITE = "https://lite.duckduckgo.com/lite/"
 NAME_DDG_ANOMALY = (
@@ -2096,7 +2098,8 @@ def name_ig_page(handle, timeout=NAME_VERIFY_TIMEOUT):
             "url": url, "detail": shown[:60]}
 
 
-def name_facebook_public(display_name, limit=NAME_DIRECT_MAX, timeout=NAME_VERIFY_TIMEOUT):
+def name_facebook_public(display_name, limit=NAME_DIRECT_MAX, timeout=NAME_VERIFY_TIMEOUT,
+                         deadline=None):
     """Read Facebook's own name directory for this name.
 
     Returns {state: found|none|unknown, people: [...], tried: [...], detail}.
@@ -2156,8 +2159,26 @@ def name_facebook_public(display_name, limit=NAME_DIRECT_MAX, timeout=NAME_VERIF
         except Exception as exc:
             return person, {"state": "unknown", "detail": type(exc).__name__}
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-        pages = list(pool.map(read_one, listed))
+    pages = []
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=8)
+    try:
+        futures = [pool.submit(read_one, person) for person in listed]
+        pending = set(futures)
+        hard_end = time.time() + 10.0            # the directory never holds the run
+        if deadline:
+            hard_end = min(hard_end, deadline)
+        while pending:
+            left = hard_end - time.time()
+            if left <= 0:
+                break
+            done, pending = concurrent.futures.wait(pending, timeout=min(left, 0.5))
+            for future in done:
+                try:
+                    pages.append(future.result())
+                except Exception:
+                    pass
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
 
     out, by_canonical = [], {}
     for person in people:
@@ -4192,12 +4213,19 @@ class App(ctk.CTk):
         self.name_signatures = {}
         self.name_dead_sources = set()          # a source that refuses is not asked again
         self.name_refusals = []
+        self.name_ceiling_hit = False
+        # one hard ceiling for the whole search: every stage below reads it and
+        # stops early, so a slow engine cannot make the run grind on
+        self.name_run_deadline = time.time() + NAME_RUN_CEILING
         self.name_last_source = ""
         self.name_last_answered = False
         for index, (platform, _pinned) in enumerate(NAME_ORDER):
             if self.name_stop.is_set():
                 self.name_q.put(("stopped", None))
                 return
+            if time.time() >= self.name_run_deadline:
+                self.name_ceiling_hit = True
+                break
             if index and NAME_SEARCH_DELAY > 0:
                 waited = 0.0
                 while waited < NAME_SEARCH_DELAY:
@@ -4206,7 +4234,14 @@ class App(ctk.CTk):
                         return
                     time.sleep(0.2)
                     waited += 0.2
-
+            if time.time() >= self.name_run_deadline:
+                self.name_ceiling_hit = True
+                break
+            # each platform gets a fair share of what is left, so one slow
+            # platform cannot eat the whole run and leave the next unsearched
+            left = self.name_run_deadline - time.time()
+            share = (left - 2.0) / max(1, total - index)
+            self.name_platform_deadline = time.time() + max(6.0, share)
             self.name_q.put(("searching", (platform, index, total)))
             rows, source, state, detail, stats = self._name_platform_search(
                 platform, name, limit, verify, candidates)
@@ -4228,8 +4263,17 @@ class App(ctk.CTk):
         if self.name_stop.is_set():
             self.name_q.put(("stopped", None))
             return
-        self._name_site_pass(name, candidates)
+        if time.time() >= self.name_run_deadline - 2:
+            # the ceiling leaves no room for the 481-site pass; the platform
+            # rows already found are the answer
+            self.name_ceiling_hit = True
+        else:
+            self._name_site_pass(name, candidates)
+            if time.time() >= self.name_run_deadline:
+                self.name_ceiling_hit = True
 
+        if self.name_ceiling_hit and not self.name_stop.is_set():
+            self.name_q.put(("ceiling", None))
         self.name_q.put(("stopped" if self.name_stop.is_set() else "done", None))
 
     # ---- UI thread
@@ -4327,6 +4371,16 @@ class App(ctk.CTk):
                     self._name_state(platform, "Stopped", MUTED,
                                      "stopped before this platform was searched")
             self._on_name_done(stopped=True)
+        elif kind == "ceiling":
+            # the run stopped at its own time limit: the rows found so far stay,
+            # and the line says why it ended where it did
+            for platform, _pinned in NAME_ORDER:
+                entry = self.name_platform_rows.get(platform)
+                if entry and entry["status"].cget("text") == "Waiting":
+                    self.name_notes[platform] = "the run reached its %ds limit before this platform" \
+                        % int(NAME_RUN_CEILING)
+                    self._name_state(platform, "Not reached", MUTED,
+                                     "the run reached its %ds limit" % int(NAME_RUN_CEILING))
         elif kind == "done":
             self._on_name_done()
 
@@ -4355,6 +4409,9 @@ class App(ctk.CTk):
                      "(see the rows)")
             return
         parts = ["Stopped" if stopped else "Done", f"{found} accounts found"]
+        if getattr(self, "name_ceiling_hit", False) and not stopped:
+            parts = ["Stopped at the %ds limit" % int(NAME_RUN_CEILING),
+                     f"{found} accounts found"]
         checked = sum(int(st.get("checked") or 0)
                       for st in getattr(self, "name_platform_stats", {}).values())
         if checked:
@@ -4593,6 +4650,8 @@ class App(ctk.CTk):
                  "direct": 0, "direct_missing": 0, "dropped": 0, "found": 0,
                  "spellings": len(spellings), "per_source": {}, "elapsed": 0.0}
         started_at = time.time()
+        run_deadline = getattr(self, "name_run_deadline", None)
+        platform_deadline = getattr(self, "name_platform_deadline", None)
         last_query = [0.0]
 
         def stopping():
@@ -4617,7 +4676,9 @@ class App(ctk.CTk):
         # read or only listed.
         directory_rows, directory_note = [], ""
         if platform == "facebook":
-            directory = name_facebook_public(name)
+            directory = name_facebook_public(
+                name, deadline=(min(platform_deadline, run_deadline)
+                                if platform_deadline and run_deadline else None))
             directory_note = directory.get("detail") or ""
             stats["directory"] = len(directory.get("people") or [])
             for person in directory.get("people") or []:
@@ -4680,14 +4741,28 @@ class App(ctk.CTk):
             if len(plan) >= NAME_PLATFORM_QUERY_BUDGET:
                 break
 
-        deadline = time.time() + NAME_ENGINE_DEADLINE
+
+        def cap(seconds):
+            """A stage deadline, never later than this platform's share or the run."""
+            end = time.time() + seconds
+            if run_deadline:
+                end = min(end, run_deadline)
+            if platform_deadline:
+                end = min(end, platform_deadline)
+            return end
+
+        deadline = cap(NAME_ENGINE_DEADLINE)
         answers, refusals = [], []
         answer_lock = threading.Lock()
+        refused_count = {}
+        dropped_now = []
 
         def ask(source, query, page):
             """One engine question, with one retry when it is refused."""
             if stopping() or time.time() >= deadline:
                 return
+            if source in self.name_dead_sources:
+                return                  # it already refused enough this run
             label = NAME_SOURCE_LABEL[source]
             for attempt in (1, 2):
                 try:
@@ -4699,6 +4774,14 @@ class App(ctk.CTk):
                         continue
                     with answer_lock:
                         refusals.append((label, "refused: %s" % exc))
+                        # asking a source that keeps refusing is the same answer
+                        # every time: after a few refusals it is dropped for the
+                        # rest of the run and named as refused
+                        refused_count[source] = refused_count.get(source, 0) + 1
+                        if refused_count[source] >= NAME_SOURCE_REFUSALS_MAX and \
+                                source not in self.name_dead_sources:
+                            self.name_dead_sources.add(source)
+                            dropped_now.append(label)
                     return
                 except Exception as exc:
                     if attempt == 1:
@@ -4717,6 +4800,8 @@ class App(ctk.CTk):
             for future in concurrent.futures.as_completed(futures, timeout=NAME_ENGINE_DEADLINE + 2):
                 if stopping() or time.time() >= deadline:
                     break
+                if live_sources and all(src in self.name_dead_sources for src in live_sources):
+                    break                  # every engine refused: nothing left to ask
         except concurrent.futures.TimeoutError:
             pass
         finally:
@@ -4848,18 +4933,25 @@ class App(ctk.CTk):
                 return name_verify_link(row["url"], platform), extra
 
             checked = {}
-            verify_deadline = time.time() + NAME_VERIFY_DEADLINE
-            with concurrent.futures.ThreadPoolExecutor(max_workers=NAME_VERIFY_WORKERS) as pool:
+            verify_deadline = cap(NAME_VERIFY_DEADLINE)
+            pool = concurrent.futures.ThreadPoolExecutor(max_workers=NAME_VERIFY_WORKERS)
+            try:
                 futures = {pool.submit(check_one, row): index
                            for index, row in enumerate(rows)}
-                for future in concurrent.futures.as_completed(
-                        futures, timeout=NAME_VERIFY_DEADLINE + 2):
-                    try:
-                        checked[futures[future]] = future.result()
-                    except Exception:
-                        checked[futures[future]] = None
-                    if stopping() or time.time() >= verify_deadline:
-                        break
+                pending = set(futures)
+                while pending:
+                    left = verify_deadline - time.time()
+                    if left <= 0 or stopping():
+                        break                  # a page still loading is abandoned
+                    done, pending = concurrent.futures.wait(
+                        pending, timeout=min(left, 0.5))
+                    for future in done:
+                        try:
+                            checked[futures[future]] = future.result()
+                        except Exception:
+                            checked[futures[future]] = None
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
 
             kept = []
             for position, row in enumerate(rows, start=1):
@@ -4918,7 +5010,7 @@ class App(ctk.CTk):
 
             archive_slots = {"left": NAME_ARCHIVE_MAX}
             archive_lock = threading.Lock()
-            direct_deadline = time.time() + NAME_DIRECT_DEADLINE
+            direct_deadline = cap(NAME_DIRECT_DEADLINE)
 
             def probe(handle):
                 """Everything one handle is asked, on its own thread.
@@ -5027,17 +5119,30 @@ class App(ctk.CTk):
                     out["detail"] = verdict.get("detail") or "no readable page"
                 return out
 
-            with concurrent.futures.ThreadPoolExecutor(max_workers=NAME_DIRECT_WORKERS) as pool:
+            pool = concurrent.futures.ThreadPoolExecutor(max_workers=NAME_DIRECT_WORKERS)
+            outcomes = []
+            try:
                 futures = {pool.submit(probe, handle): handle for handle in handles}
-                outcomes = []
-                for future in concurrent.futures.as_completed(futures, timeout=None):
-                    try:
-                        outcomes.append(future.result())
-                    except Exception:
-                        outcomes.append({"handle": futures[future], "rows": [],
-                                         "missing": False, "detail": "the read failed"})
-                    if stopping() or time.time() >= direct_deadline + NAME_DIRECT_GRACE:
-                        break
+                pending = set(futures)
+                hard_end = direct_deadline + NAME_DIRECT_GRACE
+                if run_deadline:
+                    hard_end = min(hard_end, run_deadline)
+                if platform_deadline:
+                    hard_end = min(hard_end, platform_deadline - 0.2)
+                while pending:
+                    left = hard_end - time.time()
+                    if left <= 0 or stopping():
+                        break                  # a page still loading is abandoned
+                    done, pending = concurrent.futures.wait(
+                        pending, timeout=min(left, 0.5))
+                    for future in done:
+                        try:
+                            outcomes.append(future.result())
+                        except Exception:
+                            outcomes.append({"handle": futures[future], "rows": [],
+                                             "missing": False, "detail": "the read failed"})
+            finally:
+                pool.shutdown(wait=False, cancel_futures=True)
 
             order = {handle: index for index, handle in enumerate(handles)}
             for position, outcome in enumerate(sorted(outcomes, key=lambda o: order.get(o["handle"], 99)), start=1):
