@@ -1,0 +1,12 @@
+name = "checklink-watch"
+main = "worker.js"
+compatibility_date = "2026-11-15"
+
+# KV: the dataset the OSINT tool pushes. Local runs simulate this namespace on disk.
+[[kv_namespaces]]
+binding = "WATCH"
+id = "c124e4b1baf1448b97dc0193c3f49a7c"
+preview_id = "c124e4b1baf1448b97dc0193c3f49a7c"
+
+# WATCH_TOKEN is a secret, never in this file:
+#   wrangler secret put WATCH_TOKEN --name checklink-watch

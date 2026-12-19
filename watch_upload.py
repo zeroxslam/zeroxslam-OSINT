@@ -12,13 +12,19 @@ The token is never in this file: it comes from the environment.
     python watch_upload.py --file watch_dataset.json
     python watch_upload.py --file watch_dataset.json --dry-run
 
+The run is additive. Every certificate name the scan sees is merged into a name
+store the Worker keeps, with the date we first saw it and the date we last saw
+it. The dataset the site reads is rebuilt from that store, so a quiet day adds
+nothing and a good day only ever moves the number up.
+
 Exit codes: 0 pushed (or dry-run OK), 1 refused, 2 could not reach the Worker,
-3 a source was missing so nothing was sent (the site keeps what it shows).
+3 no source answered so nothing was sent (the site keeps what it shows).
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime
 import json
 import os
 import sys
@@ -33,6 +39,10 @@ WATCH_URL = os.environ.get(
 TOKEN_ENV = "CHECKLINK_WATCH_TOKEN"
 TIMEOUT = 30
 MAX_ENTRIES = 5000
+# Names counted before the name store existed. The page's 15,288 came from three
+# sources whose individual names were never kept, so they cannot be re-listed;
+# they stay as the floor and every name seen since is added on top.
+HISTORICAL_NAMES = 15288
 MAX_BYTES = 8 * 1024 * 1024
 
 
@@ -131,6 +141,120 @@ def fetch_full(url: str | None = None) -> dict:
     return resp.json()
 
 
+def fetch_names(url: str | None = None, token: str | None = None) -> dict:
+    """The name store the Worker holds: {name: [first_seen, last_seen]}."""
+    token = token or os.environ.get(TOKEN_ENV, "")
+    target = (url or WATCH_URL).rstrip("/") + "/?names=1"
+    try:
+        resp = requests.get(target, headers={"X-Watch-Token": token}, timeout=TIMEOUT)
+    except requests.RequestException as exc:
+        raise ConnectionError(f"could not reach {target}: {exc}") from exc
+    if resp.status_code != 200:
+        try:
+            why = resp.json().get("error") or resp.status_code
+        except ValueError:
+            why = resp.status_code
+        raise UploadError(f"could not read the name store: {why}")
+    store = resp.json().get("names")
+    return store if isinstance(store, dict) else {}
+
+
+def push_names(store: dict, url: str | None = None, token: str | None = None) -> dict:
+    token = token or os.environ.get(TOKEN_ENV, "")
+    target = (url or WATCH_URL).rstrip("/") + "/?names=1"
+    body = json.dumps({"names": store}, ensure_ascii=False).encode("utf-8")
+    if len(body) > MAX_BYTES:
+        raise UploadError(f"the name store is {len(body)} bytes, the Worker takes at most {MAX_BYTES}")
+    try:
+        resp = requests.post(target, data=body,
+                             headers={"Content-Type": "application/json; charset=utf-8",
+                                      "X-Watch-Token": token},
+                             timeout=TIMEOUT)
+    except requests.RequestException as exc:
+        raise ConnectionError(f"could not reach {target}: {exc}") from exc
+    try:
+        answer = resp.json()
+    except ValueError:
+        raise UploadError(f"the Worker answered {resp.status_code} with something that is not JSON")
+    if resp.status_code != 200 or not answer.get("ok"):
+        raise UploadError(answer.get("error") or f"the Worker answered {resp.status_code}")
+    return answer
+
+
+def merge_names(store: dict, seen: dict, today: str) -> tuple[dict, int, int]:
+    """Add what this run saw to the store. Returns (store, new, seen_again)."""
+    new = seen_again = 0
+    for name, first in seen.items():
+        if name in store:
+            entry = store[name]
+            if not isinstance(entry, list) or len(entry) != 2:
+                entry = [today, today]
+            entry[1] = today
+            store[name] = entry
+            seen_again += 1
+        else:
+            start = first if isinstance(first, str) and first else today
+            if start > today:
+                start = today
+            store[name] = [start, today]
+            new += 1
+    return store, new, seen_again
+
+
+def merge_dataset(dataset: dict, stored: dict | None, store: dict, new_entries: int,
+                  new_names: int, seen_again: int, today: str) -> dict:
+    """Rebuild the dataset the site reads from the merged store."""
+    out = dict(dataset)
+    old = (stored or {}).get("funnel") or {}
+    funnel = dict(old)
+    funnel["ct_names_seen"] = HISTORICAL_NAMES + len(store)
+    if isinstance(old.get("registrable_domains"), int):
+        funnel["registrable_domains"] = old["registrable_domains"] + new_entries
+    if isinstance(old.get("brand_plus_lure"), int):
+        funnel["brand_plus_lure"] = old["brand_plus_lure"] + new_entries
+    if isinstance(old.get("enriched"), int):
+        funnel["enriched"] = old["enriched"] + new_entries
+
+    entries = []
+    by_domain = {}
+    for row in (stored or {}).get("entries") or []:
+        if isinstance(row, dict) and row.get("domain"):
+            by_domain[row["domain"]] = row
+    added = 0
+    for row in dataset.get("entries") or []:
+        if not isinstance(row, dict) or not row.get("domain"):
+            continue
+        if row["domain"] in by_domain:
+            merged = dict(by_domain[row["domain"]])
+            merged.update({k: v for k, v in row.items() if v not in (None, "", [])})
+            by_domain[row["domain"]] = merged
+        else:
+            by_domain[row["domain"]] = row
+            added += 1
+    entries = sorted(by_domain.values(),
+                     key=lambda e: (e.get("state") != "listed", e.get("registered") or "", e.get("domain") or ""))
+    entries = entries[:MAX_ENTRIES]
+    funnel["listed"] = sum(1 for e in entries if e.get("state") == "listed")
+    funnel["review"] = sum(1 for e in entries if e.get("state") == "review")
+
+    out["generated_at"] = today + "T" + __import__("datetime").datetime.now(
+        __import__("datetime").timezone.utc).strftime("%H:%M:%S+00:00")
+    out["funnel"] = funnel
+    out["entries"] = entries
+    out["counts"] = {"listed": funnel["listed"], "review": funnel["review"]}
+    out["watch"] = {
+        "additive": True,
+        "historical_names": HISTORICAL_NAMES,
+        "stored_names": len(store),
+        "new_names_this_run": new_names,
+        "seen_again_this_run": seen_again,
+        "new_entries_this_run": added,
+        "note": ("Names are kept once and never removed. ct_names_seen is the historical "
+                 "count plus every name collected since the store was started."),
+    }
+    return out
+
+
 def guard(dataset: dict, url: str | None = None, min_ratio: float = 0.5, force: bool = False) -> None:
     """Refuse to overwrite good numbers with an empty, shrunken or one-legged run."""
     if dataset.get("publish_ok") is False:
@@ -166,6 +290,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--min-ratio", type=float, default=0.5,
                     help="refuse if the new run sees less than this share of the stored names (default 0.5)")
     ap.add_argument("--force", action="store_true", help="push even if the guard would refuse")
+    ap.add_argument("--names-file", default=None,
+                    help="the names this scan saw (watch_scan.py --names-out); merged into the store")
+    ap.add_argument("--no-merge", action="store_true",
+                    help="push the scan as it is, without merging (for a first baseline or a test)")
     args = ap.parse_args(argv)
 
     try:
@@ -187,6 +315,30 @@ def main(argv: list[str] | None = None) -> int:
         if args.dry_run:
             print("dry run, nothing sent:")
             print(json.dumps(summary, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.names_file and not args.no_merge:
+            seen_doc = json.load(open(args.names_file, "r", encoding="utf-8"))
+            seen = seen_doc.get("names") or {}
+            if not isinstance(seen, dict):
+                raise UploadError(f"{args.names_file}: names must be an object")
+            today = datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+            store = fetch_names(args.url)
+            before = len(store)
+            store, new_names, seen_again = merge_names(store, seen, today)
+            try:
+                stored = fetch_full(args.url)
+            except Exception:
+                stored = None
+            merged = merge_dataset(dataset, stored, store, len(dataset.get("entries") or []),
+                                   new_names, seen_again, today)
+            guard(merged, args.url, min_ratio=args.min_ratio, force=args.force)
+            push_names(store, args.url)
+            answer = upload(merged, url=args.url)
+            print("names: %d stored before, %d now (+%d new, %d seen again)"
+                  % (before, len(store), new_names, seen_again), file=sys.stderr)
+            print("pushed:")
+            print(json.dumps(answer, ensure_ascii=False, indent=2))
             return 0
 
         guard(dataset, args.url, min_ratio=args.min_ratio, force=args.force)

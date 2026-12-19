@@ -540,6 +540,8 @@ def main():
     ap.add_argument("--skip-live-tail", action="store_true")
     ap.add_argument("--live-tail-entries", type=int, default=6000)
     ap.add_argument("--live-tail-logs", type=int, default=6)
+    ap.add_argument("--names-out", default="",
+                    help="also write every certificate name seen, with its first date, for the merge")
     ap.add_argument("--window-days", type=int, default=120)
     ap.add_argument("--panel-workers", type=int, default=8)
     ap.add_argument("--no-panel", action="store_true")
@@ -604,6 +606,23 @@ def main():
         for n in lt_names:
             all_names.setdefault(n, None)
         print("[live_tail] %5d names (%s)" % (len(lt_names), lt_health), file=sys.stderr)
+
+    # ---- the name list, so the daily run can merge instead of replace ----
+    if args.names_out:
+        names_seen = {}
+        for n, ts in all_names.items():
+            first = None
+            if ts:
+                try:
+                    first = dt.datetime.fromtimestamp(int(ts), dt.timezone.utc).date().isoformat()
+                except (ValueError, OSError, OverflowError):
+                    first = None
+            names_seen[n] = first
+        with open(args.names_out, "w", encoding="utf-8") as fh:
+            json.dump({"generated_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
+                       "count": len(names_seen), "names": names_seen}, fh,
+                      ensure_ascii=False, separators=(",", ":"))
+        print("wrote %s: %d names" % (args.names_out, len(names_seen)), file=sys.stderr)
 
     # ---- matching ----
     brand_tokens = [(b["token"].lower(), b) for b in brands]
@@ -704,12 +723,13 @@ def main():
     listed = sum(1 for e in entries if e["state"] == "listed")
     review = sum(1 for e in entries if e["state"] == "review")
 
-    legs_missing = [leg for leg, info in source_health.items()
-                    if info.get("health") in ("failed", "rate_limited", "unavailable")
-                    or (info.get("names") or 0) == 0]
-    publish_ok = not legs_missing
+    legs_missing = [leg for leg, info in source_health.items() if (info.get("names") or 0) == 0]
+    publish_ok = len(legs_missing) < len(source_health)
     if not publish_ok:
-        print("source leg missing (%s): this run must not publish; the Worker keeps what it has."
+        print("no source answered this run (%s): nothing to publish, the Worker keeps what it has."
+              % ", ".join(legs_missing), file=sys.stderr)
+    elif legs_missing:
+        print("leg(s) with no data this run: %s; the names already stored for them are kept."
               % ", ".join(legs_missing), file=sys.stderr)
 
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
