@@ -278,6 +278,12 @@ def check(domain, brand_token, official=None, issuer_hint=None, deep=True):
     words = _brand_words(brand_token, official)
     why = []
 
+    # A brand TLD is the brand's own registry: anything under .amazon is Amazon's.
+    tld = domain.rsplit(".", 1)[-1] if "." in domain else ""
+    if tld and (tld in words or tld == (brand_token or "").lower()):
+        return {"ownership": "theirs",
+                "why": ["the domain sits under the brand's own top-level domain .%s" % tld]}
+
     if domain in HOLD:
         return {"ownership": "unknown", "why": ["held for a hand check: %s" % HOLD[domain]]}
 
