@@ -28,6 +28,7 @@ import watch_upload as U
 # often than the merge does, and a missing name there must not break the push
 HISTORICAL_NAMES = 15288
 MAX_ENTRIES = 5000
+MAX_OWNERSHIP_CHECKS = 60
 UploadError = U.UploadError
 BRANDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_brands.json")
 
@@ -113,11 +114,30 @@ def merge_dataset(dataset: dict, stored: dict | None, store: dict, new_entries: 
     kept = {}
     for domain, row in by_domain.items():
         token = row.get("brand_token") or row.get("brand_id") or ""
-        name = row.get("matched_name") or domain
-        if token and brand_in_name(token, name):
+        if token and brand_in_name(token, domain):
             kept[domain] = row
     dropped = len(by_domain) - len(kept)
     by_domain = kept
+
+    # a brand name inside a domain is not proof the domain is not the brand's:
+    # the brand's own PKI domain, its foreign subsidiaries and its other TLDs all
+    # carry the name. Only a row whose ownership came back "not theirs" is shown.
+    from watch_ownership import check as ownership_check
+    dropped_ownership = 0
+    checked = 0
+    for domain, row in list(by_domain.items()):
+        verdict = row.get("ownership")
+        if verdict not in ("theirs", "not_theirs", "unknown") and checked < MAX_OWNERSHIP_CHECKS:
+            hint = (row.get("panel") or {}).get("ssl_issuer") if isinstance(row.get("panel"), dict) else None
+            res = ownership_check(domain, row.get("brand_token") or row.get("brand_id"),
+                                  row.get("brand_domain"), hint)
+            verdict = res["ownership"]
+            row["ownership"] = verdict
+            row["ownership_why"] = res["why"]
+            checked += 1
+        if verdict != "not_theirs":
+            by_domain.pop(domain)
+            dropped_ownership += 1
 
     # every row carries the eight fields the card reads, with an explicit empty
     # value where we do not know it. cert_date is the certificate's own date and
@@ -162,6 +182,7 @@ def merge_dataset(dataset: dict, stored: dict | None, store: dict, new_entries: 
         "seen_again_this_run": seen_again,
         "new_entries_this_run": added,
         "rows_dropped_by_brand_rule": dropped,
+        "rows_dropped_by_ownership": dropped_ownership,
         "note": ("Names are kept once and never removed. ct_names_seen is the number of "
                  "names in the store, never less than the 15,288 the site showed before "
                  "the store existed."),
