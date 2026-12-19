@@ -201,12 +201,42 @@ def _dnsbl(ip):
                 "error": "the blocklist check failed (%s)" % e}
 
 
+def _ipapi(ip):
+    """ip-api.com: ISP, organisation, AS number and its own proxy/hosting flags."""
+    data = _get_json("http://ip-api.com/json/%s?fields=status,message,country,regionName,"
+                     "city,zip,lat,lon,timezone,isp,org,as,mobile,proxy,hosting,query"
+                     % urllib.parse.quote(ip))
+    if not isinstance(data, dict) or data.get("status") != "success":
+        return {"ok": False, "error": (data or {}).get("message") or "no answer"}
+    return {"ok": True, "isp": data.get("isp", ""), "org": data.get("org", ""),
+            "as": data.get("as", ""), "country": data.get("country", ""),
+            "region": data.get("regionName", ""), "city": data.get("city", ""),
+            "timezone": data.get("timezone", ""),
+            "lat": data.get("lat"), "lon": data.get("lon"),
+            "mobile": bool(data.get("mobile")), "proxy": bool(data.get("proxy")),
+            "hosting": bool(data.get("hosting"))}
+
+
+def _ipwho(ip):
+    """ipwho.is: a second opinion on country, city and the connection type."""
+    data = _get_json("https://ipwho.is/%s" % urllib.parse.quote(ip))
+    if not isinstance(data, dict) or not data.get("success", False):
+        return {"ok": False, "error": (data or {}).get("message") or "no answer"}
+    conn = data.get("connection") or {}
+    return {"ok": True, "country": data.get("country", ""),
+            "region": data.get("region", ""), "city": data.get("city", ""),
+            "isp": conn.get("isp", ""), "org": conn.get("org", ""),
+            "asn": conn.get("asn"), "type": conn.get("type", ""),
+            "timezone": (data.get("timezone") or {}).get("id", "")}
+
+
 def _enrich(ip):
     """Every extra check for one address. Each piece fails on its own."""
     out = {"enriched": False, "ptr": "", "ptr_error": "", "netname": "",
            "net_handle": "", "net_range": "", "net_error": "", "abuse_name": "",
            "abuse_email": "", "usage": [], "usage_error": "",
-           "usage_source": "ipquery.io", "dnsbl": None}
+           "usage_source": "ipquery.io", "dnsbl": None,
+           "ipapi": None, "ipapi_error": "", "ipwho": None, "ipwho_error": ""}
     if not ip:
         return out
     out["enriched"] = True
@@ -217,11 +247,13 @@ def _enrich(ip):
         except Exception as e:
             return None, "check failed (%s)" % e
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
         f_ptr = pool.submit(safe, _ptr_name)
         f_rdap = pool.submit(safe, _rdap_net)
         f_use = pool.submit(safe, _usage)
         f_bl = pool.submit(safe, _dnsbl)
+        f_api = pool.submit(safe, _ipapi)
+        f_who = pool.submit(safe, _ipwho)
 
         name, err = f_ptr.result()
         out["ptr"], out["ptr_error"] = name or "", err or ""
@@ -252,6 +284,20 @@ def _enrich(ip):
         bl = f_bl.result()
         out["dnsbl"] = bl if isinstance(bl, dict) else {
             "status": "unavailable", "error": "check failed", "data": {}}
+
+        api = f_api.result()
+        if isinstance(api, dict):
+            out["ipapi"] = api if api.get("ok") else None
+            out["ipapi_error"] = "" if api.get("ok") else (api.get("error") or "no answer")
+        else:
+            out["ipapi_error"] = (api[1] if isinstance(api, tuple) and len(api) > 1 else "check failed")
+
+        who = f_who.result()
+        if isinstance(who, dict):
+            out["ipwho"] = who if who.get("ok") else None
+            out["ipwho_error"] = "" if who.get("ok") else (who.get("error") or "no answer")
+        else:
+            out["ipwho_error"] = (who[1] if isinstance(who, tuple) and len(who) > 1 else "check failed")
     return out
 
 
@@ -260,6 +306,32 @@ def _enrich_lines(r):
     lines = []
     if not r.get("enriched"):
         return lines
+    api = r.get("ipapi")
+    if api:
+        lines.append("  isp      : %s  [ip-api.com]" % (api.get("isp") or "not published"))
+        if api.get("org") and api.get("org") != api.get("isp"):
+            lines.append("  org      : %s  [ip-api.com]" % api["org"])
+        if api.get("as"):
+            lines.append("  as       : %s  [ip-api.com]" % api["as"])
+        flags = []
+        if api.get("mobile"):
+            flags.append("mobile")
+        if api.get("proxy"):
+            flags.append("proxy / VPN")
+        if api.get("hosting"):
+            flags.append("hosting / datacenter")
+        lines.append("  type     : %s  [ip-api.com]" % (", ".join(flags) or "no flag set"))
+    elif r.get("ipapi_error"):
+        lines.append("  isp      : unavailable (%s)  [ip-api.com]" % r["ipapi_error"])
+    who = r.get("ipwho")
+    if who:
+        place = " ".join(x for x in (who.get("city"), who.get("region"), who.get("country")) if x)
+        if place:
+            lines.append("  agrees   : %s  [ipwho.is, second opinion]" % place)
+        if who.get("type"):
+            lines.append("  connection: %s  [ipwho.is]" % who["type"])
+    elif r.get("ipwho_error"):
+        lines.append("  agrees   : unavailable (%s)  [ipwho.is]" % r["ipwho_error"])
     if r.get("ptr"):
         lines.append("  rdns     : %s" % r["ptr"])
     elif r.get("ptr_error"):
