@@ -22,10 +22,6 @@ everything else is the original author's.
 
 **بحث بالاسم** — "Sadie Sink" رجّع حسابات انستجرام.
 
-<img src="docs/screenshots/cristiano-ronaldo-name-search.png" alt="بحث بالاسم — Cristiano Ronaldo" width="900">
-
-**بحث بالاسم** — "Cristiano Ronaldo" رجّع حسابات على انستجرام وفيسبوك وسناب شات.
-
 ## Install and run (Windows)
 
 1. Open the repository page, press **Code**, then **Download ZIP**, and unpack it.
