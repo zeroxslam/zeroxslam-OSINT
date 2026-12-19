@@ -331,6 +331,59 @@ def _empty(status, query, error="", kind="ip"):
             "usage_error": "", "usage_source": "ipquery.io", "dnsbl": None}
 
 
+LOCAL_RANGES = (
+    (ipaddress.ip_network("10.0.0.0/8"), "private network", "a local network address (10/8)"),
+    (ipaddress.ip_network("172.16.0.0/12"), "private network", "a local network address (172.16/12)"),
+    (ipaddress.ip_network("192.168.0.0/16"), "private network", "a local network address (192.168/16)"),
+    (ipaddress.ip_network("127.0.0.0/8"), "loopback", "this machine itself (127/8 loopback)"),
+    (ipaddress.ip_network("169.254.0.0/16"), "link-local", "a link-local address (169.254/16)"),
+    (ipaddress.ip_network("100.64.0.0/10"), "carrier NAT",
+     "a carrier-grade NAT address (100.64/10) - shared by the provider, not a home network"),
+    (ipaddress.ip_network("192.0.2.0/24"), "documentation", "a documentation address (TEST-NET-1)"),
+    (ipaddress.ip_network("198.51.100.0/24"), "documentation", "a documentation address (TEST-NET-2)"),
+    (ipaddress.ip_network("203.0.113.0/24"), "documentation", "a documentation address (TEST-NET-3)"),
+    (ipaddress.ip_network("0.0.0.0/8"), "unspecified", "an unspecified address (0/8)"),
+    (ipaddress.ip_network("224.0.0.0/4"), "multicast", "a multicast address, not one machine"),
+    (ipaddress.ip_network("240.0.0.0/4"), "reserved", "a reserved address, not one machine"),
+    (ipaddress.ip_network("fc00::/7"), "private network", "a local IPv6 address (fc00::/7)"),
+    (ipaddress.ip_network("fe80::/10"), "link-local", "an IPv6 link-local address (fe80::/10)"),
+    (ipaddress.ip_network("::1/128"), "loopback", "this machine itself (::1 loopback)"),
+    (ipaddress.ip_network("::/128"), "unspecified", "an unspecified IPv6 address"),
+)
+
+
+def describe_local(addr):
+    """('private network', 'a local network address (192.168/16)') for a non-public address.
+
+    Returns ("public", "") for an address that can be looked up.
+    """
+    for network, kind, text in LOCAL_RANGES:
+        try:
+            if addr in network:
+                return kind, text
+        except TypeError:
+            continue
+    if getattr(addr, "is_private", False):
+        return "private network", "a private address, not reachable from the internet"
+    if getattr(addr, "is_reserved", False):
+        return "reserved", "a reserved address, not one machine"
+    return "public", ""
+
+
+def local_addresses():
+    """This machine's own addresses, for information only."""
+    out = []
+    try:
+        host = socket.gethostname()
+        for info in socket.getaddrinfo(host, None):
+            ip = info[4][0]
+            if ip not in out:
+                out.append(ip)
+    except Exception:
+        pass
+    return out
+
+
 def resolve(query):
     """Return (ip, error). Accepts an IP, a domain, or '' for this machine."""
     q = (query or "").strip()
@@ -383,8 +436,16 @@ def lookup(query):
             addr = ipaddress.ip_address(ip)
         except ValueError:
             return _empty("unavailable", q, "bad address", kind)
-        if addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved:
-            return _empty("invalid", q, "private address, nothing public to look up", kind)
+        local_kind, local_text = describe_local(addr)
+        if local_kind != "public":
+            # a local address is not a failed lookup: there is simply nothing
+            # public to ask about, and the row says what the address is
+            out = _empty("local", q, "", kind)
+            out["ip"] = str(addr)
+            out["local_kind"] = local_kind
+            out["local_text"] = local_text
+            out["source"] = "no lookup: not a public address"
+            return out
 
     proxy = (os.environ.get("IPINFO_PROXY") or "").strip() or PROXY_DEFAULT
     headers = {}
@@ -442,6 +503,15 @@ def lookup(query):
 
 def as_text(r):
     """Readable block for the terminal or a text box."""
+    if r["status"] == "local":
+        lines = ["%s  ->  %s" % (r["query"] or "this machine", r["ip"])]
+        lines.append("  address  : %s" % (r.get("local_text") or "not a public address"))
+        lines.append("  lookup   : none - there is no public record for this address")
+        lines.append("  geolocation: not applicable, so no map")
+        mine = [a for a in local_addresses() if a != r["ip"]]
+        if mine:
+            lines.append("  this machine also has: %s" % ", ".join(mine[:4]))
+        return "\n".join(lines)
     if r["status"] == "invalid":
         return "%s -> not a public address (%s)" % (r["query"] or "this machine", r["error"])
     if not r["ok"]:
@@ -465,6 +535,11 @@ def as_text(r):
         lines.append("  network  : %s%s" % (r["asn"] + " " if r["asn"] else "", r["org"]))
     if r["loc"]:
         lines.append("  coords   : %s" % r["loc"])
+    if r.get("maps_url"):
+        # approximate and city-level: the coordinates a geolocation service gives
+        # for an address are the city or the provider's hub, never the person
+        lines.append("  map      : %s" % r["maps_url"])
+        lines.append("             approximate, city level - not the exact position")
     lines.append("  source   : %s" % r["source"])
     lines.extend(_enrich_lines(r))
     return "\n".join(lines)
