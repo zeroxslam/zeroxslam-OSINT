@@ -445,13 +445,13 @@ def flash_taskbar(window):
 
 NAME_PROXY = None                     # set from the tool's Settings -> proxy field
 NAME_SEARCH_DELAY = 5.0          # seconds between platform queries
-NAME_REQUEST_TIMEOUT = 25
-NAME_VERIFY_TIMEOUT = 12
-NAME_LIMIT_DEFAULT = 15          # accounts per platform
-NAME_MAX_LIMIT = 50
-NAME_PLATFORM_QUERY_BUDGET = 36  # engine queries per platform: every spelling and shape
+NAME_REQUEST_TIMEOUT = 12
+NAME_VERIFY_TIMEOUT = 8
+NAME_LIMIT_DEFAULT = 30          # accounts per platform
+NAME_MAX_LIMIT = 100
+NAME_PLATFORM_QUERY_BUDGET = 72  # engine queries per platform: every spelling and shape
 NAME_PAGES_PER_SHAPE = 3         # page 1, plus two more on the three best shapes
-NAME_DIRECT_MAX = 8              # handles read one by one on the platform's own page
+NAME_DIRECT_MAX = 40             # handles read one by one on the platform's own page
 
 # ---- optional proxy pool for the engine queries -----------------------
 # Off unless a pool is loaded: an empty pool leaves every request exactly as
@@ -629,8 +629,8 @@ NAME_HANDLE_RE = re.compile(r"^[A-Za-z0-9._]{1,50}$")
 # "found" to anything cannot put a fake row in the list.
 # =====================================================================
 
-NAME_CAND_DEFAULT = 6            # usernames tried per name, out of the box
-NAME_CAND_MAX = 12
+NAME_CAND_DEFAULT = 20           # usernames tried per name, out of the box
+NAME_CAND_MAX = 48
 NAME_CAND_MIN = 1
 SITE_HDR_IDLE = "USERNAME CHECK  |  the same name as usernames, on the tool's 481 sites"
 
@@ -1014,11 +1014,13 @@ NAME_SOURCE_LABEL = {"bingrss": "Bing RSS", "duckduckgo": "DuckDuckGo", "yahoo":
                      "brave": "Brave", "mojeek": "Mojeek", "bing": "Bing",
                      "yandex": "Yandex", "startpage": "Startpage"}
 NAME_SOURCE_DELAY = 1.5                  # seconds between two sources, same platform
-NAME_ENGINE_WORKERS = 4                  # engine questions asked at the same time
-NAME_ENGINE_DEADLINE = 18.0              # seconds; one slow engine cannot hold the run
+NAME_ENGINE_WORKERS = 10                 # engine questions asked at the same time
+NAME_ENGINE_DEADLINE = 12.0              # seconds; one slow engine cannot hold the run
 NAME_DIRECT_WORKERS = 8                  # profile pages read at the same time
-NAME_DIRECT_DEADLINE = 14.0              # seconds for the per-handle reads
-NAME_DIRECT_GRACE = 3.0                  # let a read that already started finish
+NAME_DIRECT_DEADLINE = 10.0              # seconds for the per-handle reads
+NAME_DIRECT_GRACE = 2.0                  # let a read that already started finish
+NAME_VERIFY_WORKERS = 10                 # row pages read at the same time
+NAME_VERIFY_DEADLINE = 8.0               # seconds for the whole row-verify stage
 NAME_DDG_URL = "https://html.duckduckgo.com/html/"
 NAME_DDG_LITE = "https://lite.duckduckgo.com/lite/"
 NAME_DDG_ANOMALY = (
@@ -1715,7 +1717,7 @@ NAME_ARCHIVE_CDX = ("https://web.archive.org/cdx/search/cdx?url=%s&output=json"
                     "&limit=-3&filter=statuscode:200&collapse=timestamp:6")
 NAME_ARCHIVE_GAP = 2.5          # seconds between archive.org requests
 NAME_ARCHIVE_BACKOFF = 45.0     # after a refusal or a network error
-NAME_ARCHIVE_MAX = 2            # handles per platform per run
+NAME_ARCHIVE_MAX = 24           # handles per platform per run
 _name_archive_lock = threading.Lock()
 _name_archive_next = [0.0]
 
@@ -1909,10 +1911,23 @@ def name_fb_directory_slugs(display_name):
         return [words[0]]
     first_last = "-".join([words[0], words[-1]])
     last_first = "-".join([words[-1], words[0]])
-    out = [first_last]
-    if last_first.lower() != first_last.lower():
-        out.append(last_first)
-    return out
+    out = [first_last, last_first]
+    # the directory answers each spelling with a different set of accounts, so
+    # the name is asked in every shape it is written in: joined, dotted, with
+    # the middle name, and with the surname first
+    extra = ["".join(words), ".".join([words[0], words[-1]])]
+    if len(words) > 2:
+        extra.append("-".join(words))
+        extra.append("-".join([words[-1]] + words[:-1]))
+        extra.append("-".join([words[0], words[-1], words[1]]))
+    extra.append(words[0] + "-" + words[-1][0])
+    out.extend(extra)
+    seen, kept = set(), []
+    for slug in out:
+        if slug and slug.lower() not in seen:
+            seen.add(slug.lower())
+            kept.append(slug)
+    return kept
 
 
 def name_fb_public_people(body, reserved=()):
@@ -2054,7 +2069,12 @@ def name_ig_page(handle, timeout=NAME_VERIFY_TIMEOUT):
         return {"state": "missing", "url": url, "detail": "HTTP %d" % response.status_code}
     shown = name_og_title(response.text)
     low = (shown or "").lower()
-    if not shown or low in NAME_IG_GENERIC_NAME or "log in" in low:
+    # the login page titles itself "Login • Instagram". Reading that as the
+    # account's name made every real row look like a different person, and the
+    # row was then dropped on a name it never had.
+    low_key = re.sub(r"[^a-z]+", "", low)
+    if (not shown or low in NAME_IG_GENERIC_NAME or "log in" in low
+            or low_key in ("login", "logininstagram", "instagram", "instagramlogin")):
         # Instagram answers a handle that does not exist with the same shell it
         # answers a plain request, and that shell carries no name
         if response.status_code == 200:
@@ -2124,12 +2144,26 @@ def name_facebook_public(display_name, limit=NAME_DIRECT_MAX, timeout=NAME_VERIF
 
     # read each listing on its own page: the page's own name is better evidence
     # than the listing, and its landing URL is the account's real handle
+    # every listing is read on its own page, several at a time: the directory
+    # can list dozens of accounts and reading them one by one took longer than
+    # the whole search
+    listed = [person for person in people if person["match"] is not False]
+    listed = listed[:max(limit, 1) * 3]
+
+    def read_one(person):
+        try:
+            return person, name_fb_page(person["handle"], timeout=timeout)
+        except Exception as exc:
+            return person, {"state": "unknown", "detail": type(exc).__name__}
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        pages = list(pool.map(read_one, listed))
+
     out, by_canonical = [], {}
-    for person in people[:max(limit, 1) * 2]:
+    for person in people:
         if person["match"] is False:
-            out.append(person)
-            continue
-        page = name_fb_page(person["handle"], timeout=timeout)
+            out.append(person)               # dropped by the caller, with a reason
+    for person, page in pages:
         person["read"] = page["state"]
         person["detail"] = page.get("detail") or person["detail"]
         if page["state"] == "found":
@@ -2679,16 +2713,6 @@ def name_display_from_title(title, handle=None):
         text = re.split(r"[\u203a\u00bb]", text)[-1].strip()
     text = re.sub(r"^(?:www\s*\.\s*)?[a-z0-9-]+\s*\.\s*(?:com|net|org|co|io)\b\s*",
                   "", text, flags=re.I).strip()
-    if handle and text.lower().startswith(str(handle).lower()):
-        rest = text[len(str(handle)):]
-        after = rest[:1]
-        # strip the handle only when it reads as a handle in front of a name:
-        # "sadiesink_ Sadie Sink" -> "Sadie Sink", but "Cristiano Ronaldo" with
-        # handle "cristiano" keeps its first name, because there the handle is
-        # the name itself
-        if rest and (re.search(r"[0-9_.]", str(handle)) or
-                     after in "-\u2013\u2014|\u2022\u00b7,:("):
-            text = rest.lstrip(" -\u2013\u2014|\u2022\u00b7,:")
     cuts = [" (@" + handle + ")" if handle else None, " (@", " (", " \u2022", " |",
             " - ", " \u2013 ", " \u2014 "]
     for cut in cuts:
@@ -2698,6 +2722,17 @@ def name_display_from_title(title, handle=None):
         if i > 0:
             text = text[:i]
             break
+    if handle and text.lower().startswith(str(handle).lower()):
+        rest = text[len(str(handle)):]
+        after = rest[:1]
+        words = [w for w in rest.split() if re.search(r"[^\W\d_]", w)]
+        # strip the handle only when a name in its own right follows it:
+        # "sadiesink_ Sadie Sink" and "cristiano Cristiano Ronaldo" lose the
+        # handle, but "Cristiano Ronaldo" with handle "cristiano" keeps its
+        # first name, because there the handle is the name itself
+        if rest and (re.search(r"[0-9_.]", str(handle)) or
+                     after in "-\u2013\u2014|\u2022\u00b7,:(" or len(words) >= 2):
+            text = rest.lstrip(" -\u2013\u2014|\u2022\u00b7,:")
     text = text.strip(" -\u2013\u2014|\u2022\u00b7,")
     return name_clean_text(text) or name_clean_text(title)
 
@@ -4749,57 +4784,92 @@ class App(ctk.CTk):
         stats["elapsed"] = round(time.time() - started_at, 1)
 
         if rows and verify:
-            kept = []
-            ig_pages = {"blocked": False, "found": 0, "missed": 0}
-            for position, row in enumerate(rows, start=1):
+            # every row's own page is read, several at a time: reading them one
+            # after another was most of the search's wall time once the row
+            # count grew
+            ig_state = {"blocked": False, "found": 0, "missed": 0}
+            ig_lock = threading.Lock()
+
+            def check_one(row):
+                """Read one row's own page. It never decides; the caller keeps order."""
                 if stopping():
-                    return [], "", "stopped", "", stats
+                    return None
+                extra = {}
                 if row.get("check"):
                     # already read on the platform itself: the directory stage
                     # opened this page, so it is not fetched a second time
-                    kept.append(row)
-                    continue
-                self.name_q.put(("checking", (platform, position, len(rows))))
+                    return row.get("check"), extra
                 if platform == "facebook":
                     verdict = name_fb_check_row(name, row)
                     check = verdict["check"]
                     if verdict.get("name"):
-                        row["name"] = verdict["name"]
+                        extra["name"] = verdict["name"]
                     if verdict.get("canonical"):
-                        row["canonical"] = verdict["canonical"]
+                        extra["canonical"] = verdict["canonical"]
                     if verdict.get("detail"):
-                        row["detail"] = verdict["detail"]
-                elif platform == "instagram" and not ig_pages["blocked"]:
+                        extra["detail"] = verdict["detail"]
+                    return check, extra
+                if platform == "instagram" and not ig_state["blocked"]:
                     # the page's own name is better evidence than the engine's
                     # snippet, and it says which handle the account really uses
                     page = name_ig_page(row["handle"])
                     if page["state"] == "rate":
-                        ig_pages["blocked"] = True
-                        check = name_verify_link(row["url"], platform)
-                    elif page["state"] == "found":
-                        check = "OK"
-                        ig_pages["found"] += 1
-                        shared = name_display_matches(name, page["name"], row.get("handle") or "")
-                        row["name_match"] = shared
+                        with ig_lock:
+                            ig_state["blocked"] = True
+                        return name_verify_link(row["url"], platform), extra
+                    if page["state"] == "found":
+                        with ig_lock:
+                            ig_state["found"] += 1
+                        shared = name_display_matches(name, page["name"],
+                                                      row.get("handle") or "")
+                        extra["name_match"] = shared
                         if shared is not False:
-                            row["name"] = page["name"]
+                            extra["name"] = page["name"]
                         # a page whose display name is shorter than the searched
                         # name still keeps the row: the engine found the whole
                         # name on the page itself, which is what let it in
-                    elif page["state"] == "missing":
-                        check = "dead (HTTP 404)"
-                    elif page["state"] == "nameless":
+                        return "OK", extra
+                    if page["state"] == "missing":
+                        return "dead (HTTP 404)", extra
+                    if page["state"] == "nameless":
                         # an empty page is not proof the account is gone: the
                         # row keeps the engine's evidence and says what the page
                         # itself showed
-                        ig_pages["missed"] += 1
-                        check = "reachable (no name on the page)"
-                        if ig_pages["missed"] >= 3 and not ig_pages["found"]:
-                            ig_pages["blocked"] = True
-                    else:
-                        check = name_verify_link(row["url"], platform)
+                        with ig_lock:
+                            ig_state["missed"] += 1
+                            if ig_state["missed"] >= 3 and not ig_state["found"]:
+                                ig_state["blocked"] = True
+                        return "reachable (no name on the page)", extra
+                    return name_verify_link(row["url"], platform), extra
+                return name_verify_link(row["url"], platform), extra
+
+            checked = {}
+            verify_deadline = time.time() + NAME_VERIFY_DEADLINE
+            with concurrent.futures.ThreadPoolExecutor(max_workers=NAME_VERIFY_WORKERS) as pool:
+                futures = {pool.submit(check_one, row): index
+                           for index, row in enumerate(rows)}
+                for future in concurrent.futures.as_completed(
+                        futures, timeout=NAME_VERIFY_DEADLINE + 2):
+                    try:
+                        checked[futures[future]] = future.result()
+                    except Exception:
+                        checked[futures[future]] = None
+                    if stopping() or time.time() >= verify_deadline:
+                        break
+
+            kept = []
+            for position, row in enumerate(rows, start=1):
+                if stopping():
+                    return [], "", "stopped", "", stats
+                self.name_q.put(("checking", (platform, position, len(rows))))
+                result = checked.get(position - 1)
+                if result is None:
+                    check = row.get("check") or \
+                        "Unchecked (the deadline passed before this page was read)"
                 else:
-                    check = name_verify_link(row["url"], platform)
+                    check, extra = result
+                    for field, value in extra.items():
+                        row[field] = value
                 self.name_q.put(("check", (platform, row["handle"], check)))
                 row["check"] = check
                 if check.startswith("dead"):
