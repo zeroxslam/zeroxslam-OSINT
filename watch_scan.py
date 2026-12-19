@@ -97,6 +97,30 @@ def fetch(url, timeout=30, tries=3, backoff=6.0):
     return None, getattr(last, "code", 0)
 
 
+def brand_in_name(token, name):
+    """The brand word has to be a whole label, or sit at a label boundary.
+
+    fawry.com matches "fawry". my-fawry.com and fawry_pay.com match, because a
+    hyphen or underscore separates the word. fawry2.com matches, because a digit
+    does. fawrypay.com does not match, and neither does bronbemaling.com for
+    "nbe": a word glued inside a longer word is not the brand.
+    """
+    token = (token or "").lower()
+    if not token:
+        return False
+    for label in name.lower().split("."):
+        if label == token:
+            return True
+        for part in re.split(r"[-_]", label):
+            if part == token:
+                return True
+            if part.startswith(token) and part[len(token):len(token) + 1].isdigit():
+                return True
+            if part.endswith(token) and part[:-len(token)][-1:].isdigit():
+                return True
+    return False
+
+
 def registrable(name):
     """a.b.c.com -> c.com, and keep com.eg / com.ph / co.uk style suffixes whole."""
     name = name.lower().strip().lstrip("*.").rstrip(".")
@@ -666,7 +690,7 @@ def main():
     for name in all_names:
         hit_brand = None
         for token, brand in brand_tokens:
-            if token in name:
+            if brand_in_name(token, name):
                 hit_brand = brand
                 break
         if not hit_brand:
