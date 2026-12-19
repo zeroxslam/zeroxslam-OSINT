@@ -1,76 +1,525 @@
 {
-  "_note": "Brands the certificate watch looks for. token = the string searched inside certificate names; official = domains the brand really owns (those are skipped, not listed). Rebuilt 2026-12-19 from the Egyptian brand domains already trusted inside the site's own scanner, because the original watch list was lost with its sandbox.",
-  "brands": [
-    {"token": "fawry", "name": "Fawry", "official": ["fawry.com"]},
-    {"token": "myfawry", "name": "myFawry", "official": ["fawry.com"]},
-    {"token": "instapay", "name": "InstaPay", "official": ["instapay.eg"]},
-    {"token": "vodafone", "name": "Vodafone Egypt / Vodafone Cash", "official": ["vodafone.com.eg", "vodafone.com"]},
-    {"token": "etisalat", "name": "Etisalat Egypt (e&)", "official": ["etisalat.eg", "etisalat.com", "eand.com"]},
-    {"token": "orange", "name": "Orange Egypt", "official": ["orange.eg", "orange.com"]},
-    {"token": "te.eg", "name": "WE (Telecom Egypt)", "official": ["te.eg"]},
-    {"token": "nbe", "name": "National Bank of Egypt", "official": ["nbe.com.eg"]},
-    {"token": "banquemisr", "name": "Banque Misr", "official": ["banquemisr.com"]},
-    {"token": "cib", "name": "CIB Egypt", "official": ["cibeg.com", "cib.com.eg"]},
-    {"token": "qnb", "name": "QNB Alahli", "official": ["qnbalahli.com"]},
-    {"token": "alexbank", "name": "AlexBank", "official": ["alexbank.com"]},
-    {"token": "hsbc", "name": "HSBC Egypt", "official": ["hsbc.com.eg"]},
-    {"token": "adib", "name": "ADIB Egypt", "official": ["adib.eg"]},
-    {"token": "cbe", "name": "Central Bank of Egypt", "official": ["cbe.org.eg"]},
-    {"token": "egyptpost", "name": "Egypt Post", "official": ["egyptpost.gov.eg"]},
-    {"token": "valu", "name": "ValU", "official": ["valu.com.eg"]},
-    {"token": "sympl", "name": "Sympl", "official": ["sympl.ai"]},
-    {"token": "telda", "name": "Telda", "official": ["telda.app"]},
-    {"token": "paymob", "name": "Paymob", "official": ["paymob.com"]},
-    {"token": "geidea", "name": "Geidea", "official": ["geidea.com"]},
-    {"token": "mnt", "name": "MNT-Halan", "official": ["mnt-halan.com"]},
-    {"token": "halan", "name": "Halan", "official": ["halan.com"]},
-    {"token": "aman", "name": "Aman Holding", "official": ["amanholding.com"]},
-    {"token": "contact", "name": "Contact", "official": ["contact.eg"]},
-    {"token": "bee", "name": "Bee", "official": ["bee.com.eg"]},
-    {"token": "masary", "name": "Masary", "official": ["masary.com"]},
-    {"token": "souhoola", "name": "Souhoola", "official": ["souhoola.com"]},
-    {"token": "noon", "name": "noon", "official": ["noon.com"]},
-    {"token": "jumia", "name": "Jumia Egypt", "official": ["jumia.com.eg", "jumia.com"]},
-    {"token": "olx", "name": "OLX Egypt", "official": ["olx.com.eg"]},
-    {"token": "dubizzle", "name": "dubizzle", "official": ["dubizzle.com"]},
-    {"token": "talabat", "name": "Talabat", "official": ["talabat.com"]},
-    {"token": "elmenus", "name": "Elmenus", "official": ["elmenus.com"]},
-    {"token": "swvl", "name": "Swvl", "official": ["swvl.com"]},
-    {"token": "vezeeta", "name": "Vezeeta", "official": ["vezeeta.com"]},
-    {"token": "careem", "name": "Careem", "official": ["careem.com"]},
-    {"token": "btech", "name": "B.TECH", "official": ["btech.com"]},
-    {"token": "rayashop", "name": "Raya Shop", "official": ["rayashop.com"]},
-    {"token": "carrefour", "name": "Carrefour Egypt", "official": ["carrefouregypt.com"]},
-    {"token": "namshi", "name": "Namshi", "official": ["namshi.com"]},
-    {"token": "amazon", "name": "Amazon Egypt", "official": ["amazon.eg", "amazon.com"]},
-    {"token": "aramex", "name": "Aramex", "official": ["aramex.com"]},
-    {"token": "bosta", "name": "Bosta", "official": ["bosta.co"]},
-    {"token": "mylerz", "name": "Mylerz", "official": ["mylerz.com"]},
-    {"token": "otlob", "name": "Otlob", "official": ["otlob.com"]},
-    {"token": "efinance", "name": "e-finance", "official": ["efinance.com"]},
-    {"token": "khales", "name": "Khales", "official": ["khales.com"]},
-    {"token": "momkn", "name": "Momkn", "official": ["momkn.com"]},
-    {"token": "saspay", "name": "Saspay", "official": ["saspay.com"]},
-    {"token": "kashier", "name": "Kashier", "official": ["kashier.io"]},
-    {"token": "blnk", "name": "Blnk", "official": ["blnk.com"]},
-    {"token": "mogo", "name": "Mogo", "official": ["mogo.com.eg"]},
-    {"token": "drive", "name": "Drive Finance", "official": ["drivefinance.com"]},
-    {"token": "sarwa", "name": "Sarwa", "official": ["sarwa.com.eg"]},
-    {"token": "tawuniya", "name": "Tawuniya", "official": ["tawuniya.com"]},
-    {"token": "misr", "name": "Misr Insurance", "official": ["misrins.com"]},
-    {"token": "ahli", "name": "Al Ahli Bank", "official": ["ahli.com.eg"]},
-    {"token": "nbk", "name": "NBK Egypt", "official": ["nbk.com"]},
-    {"token": "suez", "name": "Suez Canal Bank", "official": ["scbank.com"]},
-    {"token": "hdb", "name": "Housing and Development Bank", "official": ["hdb-egy.com"]},
-    {"token": "emiratesnbd", "name": "Emirates NBD Egypt", "official": ["emiratesnbd.com"]},
-    {"token": "saib", "name": "SAIB", "official": ["saib.com.eg"]},
-    {"token": "egbank", "name": "EG Bank", "official": ["eg-bank.com"]},
-    {"token": "faisal", "name": "Faisal Islamic Bank", "official": ["faisalbank.com.eg"]},
-    {"token": "albaraka", "name": "Al Baraka Bank Egypt", "official": ["albaraka.com.eg"]},
-    {"token": "cibeg", "name": "CIB Egypt", "official": ["cibeg.com"]},
-    {"token": "paypal", "name": "PayPal", "official": ["paypal.com"]},
-    {"token": "binance", "name": "Binance", "official": ["binance.com"]},
-    {"token": "visa", "name": "Visa", "official": ["visa.com"]},
-    {"token": "mastercard", "name": "Mastercard", "official": ["mastercard.com"]}
-  ]
+ "_note": "Brands the certificate watch looks for. token = the string searched inside certificate names; official = domains the brand really owns (those are skipped, not listed). Rebuilt 2026-12-19 from the Egyptian brand domains already trusted inside the site's own scanner, because the original watch list was lost with its sandbox.",
+ "brands": [
+  {
+   "token": "fawry",
+   "name": "Fawry",
+   "official": [
+    "fawry.com"
+   ]
+  },
+  {
+   "token": "myfawry",
+   "name": "myFawry",
+   "official": [
+    "fawry.com"
+   ]
+  },
+  {
+   "token": "instapay",
+   "name": "InstaPay",
+   "official": [
+    "instapay.eg"
+   ]
+  },
+  {
+   "token": "vodafone",
+   "name": "Vodafone Egypt / Vodafone Cash",
+   "official": [
+    "vodafone.com.eg",
+    "vodafone.com"
+   ],
+   "own_domains": [
+    "vodafone-managedservices.co.uk",
+    "vodafone-pki.com",
+    "vodafone.in",
+    "vodafone360.com"
+   ]
+  },
+  {
+   "token": "etisalat",
+   "name": "Etisalat Egypt (e&)",
+   "official": [
+    "etisalat.eg",
+    "etisalat.com",
+    "eand.com"
+   ]
+  },
+  {
+   "token": "orange",
+   "name": "Orange Egypt",
+   "official": [
+    "orange.eg",
+    "orange.com"
+   ],
+   "own_domains": [
+    "orange-business.com",
+    "orange-labs.fr",
+    "orange-money.com",
+    "orange-servicespace.com"
+   ]
+  },
+  {
+   "token": "te.eg",
+   "name": "WE (Telecom Egypt)",
+   "official": [
+    "te.eg"
+   ]
+  },
+  {
+   "token": "nbe",
+   "name": "National Bank of Egypt",
+   "official": [
+    "nbe.com.eg"
+   ]
+  },
+  {
+   "token": "banquemisr",
+   "name": "Banque Misr",
+   "official": [
+    "banquemisr.com"
+   ]
+  },
+  {
+   "token": "cib",
+   "name": "CIB Egypt",
+   "official": [
+    "cibeg.com",
+    "cib.com.eg"
+   ]
+  },
+  {
+   "token": "qnb",
+   "name": "QNB Alahli",
+   "official": [
+    "qnbalahli.com"
+   ]
+  },
+  {
+   "token": "alexbank",
+   "name": "AlexBank",
+   "official": [
+    "alexbank.com"
+   ]
+  },
+  {
+   "token": "hsbc",
+   "name": "HSBC Egypt",
+   "official": [
+    "hsbc.com.eg"
+   ]
+  },
+  {
+   "token": "adib",
+   "name": "ADIB Egypt",
+   "official": [
+    "adib.eg"
+   ]
+  },
+  {
+   "token": "cbe",
+   "name": "Central Bank of Egypt",
+   "official": [
+    "cbe.org.eg"
+   ]
+  },
+  {
+   "token": "egyptpost",
+   "name": "Egypt Post",
+   "official": [
+    "egyptpost.gov.eg"
+   ]
+  },
+  {
+   "token": "valu",
+   "name": "ValU",
+   "official": [
+    "valu.com.eg"
+   ]
+  },
+  {
+   "token": "sympl",
+   "name": "Sympl",
+   "official": [
+    "sympl.ai"
+   ]
+  },
+  {
+   "token": "telda",
+   "name": "Telda",
+   "official": [
+    "telda.app"
+   ]
+  },
+  {
+   "token": "paymob",
+   "name": "Paymob",
+   "official": [
+    "paymob.com"
+   ]
+  },
+  {
+   "token": "geidea",
+   "name": "Geidea",
+   "official": [
+    "geidea.com"
+   ]
+  },
+  {
+   "token": "mnt",
+   "name": "MNT-Halan",
+   "official": [
+    "mnt-halan.com"
+   ]
+  },
+  {
+   "token": "halan",
+   "name": "Halan",
+   "official": [
+    "halan.com"
+   ]
+  },
+  {
+   "token": "aman",
+   "name": "Aman Holding",
+   "official": [
+    "amanholding.com"
+   ]
+  },
+  {
+   "token": "contact",
+   "name": "Contact",
+   "official": [
+    "contact.eg"
+   ]
+  },
+  {
+   "token": "bee",
+   "name": "Bee",
+   "official": [
+    "bee.com.eg"
+   ]
+  },
+  {
+   "token": "masary",
+   "name": "Masary",
+   "official": [
+    "masary.com"
+   ]
+  },
+  {
+   "token": "souhoola",
+   "name": "Souhoola",
+   "official": [
+    "souhoola.com"
+   ]
+  },
+  {
+   "token": "noon",
+   "name": "noon",
+   "official": [
+    "noon.com"
+   ]
+  },
+  {
+   "token": "jumia",
+   "name": "Jumia Egypt",
+   "official": [
+    "jumia.com.eg",
+    "jumia.com"
+   ]
+  },
+  {
+   "token": "olx",
+   "name": "OLX Egypt",
+   "official": [
+    "olx.com",
+    "olx.com.eg"
+   ]
+  },
+  {
+   "token": "dubizzle",
+   "name": "dubizzle",
+   "official": [
+    "dubizzle.com"
+   ]
+  },
+  {
+   "token": "talabat",
+   "name": "Talabat",
+   "official": [
+    "talabat.com"
+   ]
+  },
+  {
+   "token": "elmenus",
+   "name": "Elmenus",
+   "official": [
+    "elmenus.com"
+   ]
+  },
+  {
+   "token": "swvl",
+   "name": "Swvl",
+   "official": [
+    "swvl.com"
+   ]
+  },
+  {
+   "token": "vezeeta",
+   "name": "Vezeeta",
+   "official": [
+    "vezeeta.com"
+   ]
+  },
+  {
+   "token": "careem",
+   "name": "Careem",
+   "official": [
+    "careem.com"
+   ]
+  },
+  {
+   "token": "btech",
+   "name": "B.TECH",
+   "official": [
+    "btech.com"
+   ]
+  },
+  {
+   "token": "rayashop",
+   "name": "Raya Shop",
+   "official": [
+    "rayashop.com"
+   ]
+  },
+  {
+   "token": "carrefour",
+   "name": "Carrefour Egypt",
+   "official": [
+    "carrefouregypt.com"
+   ]
+  },
+  {
+   "token": "namshi",
+   "name": "Namshi",
+   "official": [
+    "namshi.com"
+   ]
+  },
+  {
+   "token": "amazon",
+   "name": "Amazon Egypt",
+   "official": [
+    "amazon.eg",
+    "amazon.com"
+   ],
+   "own_domains": [
+    "amazon.dev"
+   ]
+  },
+  {
+   "token": "aramex",
+   "name": "Aramex",
+   "official": [
+    "aramex.com"
+   ]
+  },
+  {
+   "token": "bosta",
+   "name": "Bosta",
+   "official": [
+    "bosta.co"
+   ]
+  },
+  {
+   "token": "mylerz",
+   "name": "Mylerz",
+   "official": [
+    "mylerz.com"
+   ]
+  },
+  {
+   "token": "otlob",
+   "name": "Otlob",
+   "official": [
+    "otlob.com"
+   ]
+  },
+  {
+   "token": "efinance",
+   "name": "e-finance",
+   "official": [
+    "efinance.com"
+   ]
+  },
+  {
+   "token": "khales",
+   "name": "Khales",
+   "official": [
+    "khales.com"
+   ]
+  },
+  {
+   "token": "momkn",
+   "name": "Momkn",
+   "official": [
+    "momkn.com"
+   ]
+  },
+  {
+   "token": "saspay",
+   "name": "Saspay",
+   "official": [
+    "saspay.com"
+   ]
+  },
+  {
+   "token": "kashier",
+   "name": "Kashier",
+   "official": [
+    "kashier.io"
+   ]
+  },
+  {
+   "token": "blnk",
+   "name": "Blnk",
+   "official": [
+    "blnk.com"
+   ]
+  },
+  {
+   "token": "mogo",
+   "name": "Mogo",
+   "official": [
+    "mogo.com.eg"
+   ]
+  },
+  {
+   "token": "drive",
+   "name": "Drive Finance",
+   "official": [
+    "drivefinance.com"
+   ]
+  },
+  {
+   "token": "sarwa",
+   "name": "Sarwa",
+   "official": [
+    "sarwa.com.eg"
+   ]
+  },
+  {
+   "token": "tawuniya",
+   "name": "Tawuniya",
+   "official": [
+    "tawuniya.com"
+   ]
+  },
+  {
+   "token": "misr",
+   "name": "Misr Insurance",
+   "official": [
+    "misrins.com"
+   ]
+  },
+  {
+   "token": "ahli",
+   "name": "Al Ahli Bank",
+   "official": [
+    "ahli.com.eg"
+   ]
+  },
+  {
+   "token": "nbk",
+   "name": "NBK Egypt",
+   "official": [
+    "nbk.com"
+   ]
+  },
+  {
+   "token": "suez",
+   "name": "Suez Canal Bank",
+   "official": [
+    "scbank.com"
+   ]
+  },
+  {
+   "token": "hdb",
+   "name": "Housing and Development Bank",
+   "official": [
+    "hdb-egy.com"
+   ]
+  },
+  {
+   "token": "emiratesnbd",
+   "name": "Emirates NBD Egypt",
+   "official": [
+    "emiratesnbd.com"
+   ]
+  },
+  {
+   "token": "saib",
+   "name": "SAIB",
+   "official": [
+    "saib.com.eg"
+   ]
+  },
+  {
+   "token": "egbank",
+   "name": "EG Bank",
+   "official": [
+    "eg-bank.com"
+   ]
+  },
+  {
+   "token": "faisal",
+   "name": "Faisal Islamic Bank",
+   "official": [
+    "faisalbank.com.eg"
+   ]
+  },
+  {
+   "token": "albaraka",
+   "name": "Al Baraka Bank Egypt",
+   "official": [
+    "albaraka.com.eg"
+   ]
+  },
+  {
+   "token": "cibeg",
+   "name": "CIB Egypt",
+   "official": [
+    "cibeg.com"
+   ]
+  },
+  {
+   "token": "paypal",
+   "name": "PayPal",
+   "official": [
+    "paypal.com"
+   ]
+  },
+  {
+   "token": "binance",
+   "name": "Binance",
+   "official": [
+    "binance.com"
+   ]
+  },
+  {
+   "token": "visa",
+   "name": "Visa",
+   "official": [
+    "visa.com"
+   ]
+  },
+  {
+   "token": "mastercard",
+   "name": "Mastercard",
+   "official": [
+    "mastercard.com"
+   ]
+  }
+ ]
 }
