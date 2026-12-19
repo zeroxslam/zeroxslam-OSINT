@@ -1014,8 +1014,11 @@ NAME_SOURCE_LABEL = {"duckduckgo": "DuckDuckGo", "yahoo": "Yahoo", "brave": "Bra
                      "mojeek": "Mojeek", "bing": "Bing", "yandex": "Yandex",
                      "startpage": "Startpage"}
 NAME_SOURCE_DELAY = 1.5                  # seconds between two sources, same platform
-NAME_ENGINE_WORKERS = 6                  # engine questions asked at the same time
-NAME_ENGINE_DEADLINE = 30.0              # seconds; one slow engine cannot hold the run
+NAME_ENGINE_WORKERS = 4                  # engine questions asked at the same time
+NAME_ENGINE_DEADLINE = 18.0              # seconds; one slow engine cannot hold the run
+NAME_DIRECT_WORKERS = 8                  # profile pages read at the same time
+NAME_DIRECT_DEADLINE = 14.0              # seconds for the per-handle reads
+NAME_DIRECT_GRACE = 3.0                  # let a read that already started finish
 NAME_DDG_URL = "https://html.duckduckgo.com/html/"
 NAME_DDG_LITE = "https://lite.duckduckgo.com/lite/"
 NAME_DDG_ANOMALY = (
@@ -4566,11 +4569,18 @@ class App(ctk.CTk):
                     answers.append((source, label, query, page, items))
                 return
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=NAME_ENGINE_WORKERS) as pool:
+        pool = concurrent.futures.ThreadPoolExecutor(max_workers=NAME_ENGINE_WORKERS)
+        try:
             futures = [pool.submit(ask, source, query, page) for source, query, page in plan]
-            for future in concurrent.futures.as_completed(futures, timeout=None):
+            for future in concurrent.futures.as_completed(futures, timeout=NAME_ENGINE_DEADLINE + 2):
                 if stopping() or time.time() >= deadline:
                     break
+        except concurrent.futures.TimeoutError:
+            pass
+        finally:
+            # the deadline has to cut the stage, not wait for the slowest engine:
+            # whatever is still in flight is abandoned, not waited for
+            pool.shutdown(wait=False, cancel_futures=True)
         stats["queries"] = len(plan)
 
         for source, label, query, page, items in answers:
@@ -4729,7 +4739,132 @@ class App(ctk.CTk):
                 direct_rows.append(entry)
                 return True
 
-            for position, handle in enumerate(handles, start=1):
+            archive_slots = {"left": NAME_ARCHIVE_MAX}
+            archive_lock = threading.Lock()
+            direct_deadline = time.time() + NAME_DIRECT_DEADLINE
+
+            def probe(handle):
+                """Everything one handle is asked, on its own thread.
+
+                Returns what it found, never a decision: the caller keeps or
+                drops the rows in order, so two handles can be read at the same
+                time without changing what is reported.
+                """
+                out = {"handle": handle, "rows": [], "missing": False, "detail": ""}
+                if time.time() >= direct_deadline:
+                    out["detail"] = "the read deadline passed before this handle"
+                    return out
+                # a live read first, when the platform has a route that answers
+                if platform == "facebook":
+                    page = name_facebook_plugin(handle)
+                    if page["state"] == "found":
+                        out["rows"].append({"platform": platform,
+                                            "name": page.get("name") or handle,
+                                            "handle": handle, "url": page["url"],
+                                            "check": "OK",
+                                            "engine": "live Facebook page via the public page plugin",
+                                            "name_match": None})
+                        return out
+                    own = name_fb_page(handle)
+                    if own["state"] == "found":
+                        out["rows"].append({"platform": platform,
+                                            "name": own.get("name") or handle,
+                                            "handle": handle, "url": own["url"],
+                                            "check": "OK", "canonical": own.get("canonical"),
+                                            "engine": "live Facebook page",
+                                            "name_match": None})
+                        return out
+                    if own["state"] == "missing":
+                        out["missing"] = True
+                        return out
+                    out["detail"] = ("the page answers with a login wall"
+                                     if own["state"] == "wall" else "the page shows no profile name")
+
+                if platform == "instagram":
+                    own = name_ig_page(handle)
+                    if own["state"] == "found":
+                        out["rows"].append({"platform": platform,
+                                            "name": own.get("name") or handle,
+                                            "handle": own.get("handle") or handle,
+                                            "url": own["url"], "check": "OK",
+                                            "canonical": own.get("handle"),
+                                            "engine": "live Instagram page, name read from the page",
+                                            "name_match": None})
+                        return out
+                    live = name_dumpor_profile(handle)
+                    if live["state"] == "found":
+                        extra = ("  |  %s followers" % live["followers"]) if live.get("followers") else ""
+                        out["rows"].append({"platform": platform,
+                                            "name": live.get("name") or handle,
+                                            "handle": handle, "url": live["url"],
+                                            "check": "OK",
+                                            "engine": "live Instagram profile via dumpor mirror%s" % extra,
+                                            "name_match": None})
+                        return out
+                    mirror = name_igview_profile(handle)
+                    if mirror["state"] == "found":
+                        extra = ("  |  %s followers" % mirror["followers"]) \
+                            if mirror.get("followers") else ""
+                        out["rows"].append({"platform": platform,
+                                            "name": handle,
+                                            "handle": handle, "url": mirror["url"],
+                                            "check": "OK",
+                                            "engine": "live Instagram via insta-stories-viewer, "
+                                                      "no name shown%s" % extra,
+                                            "name_match": None})
+                        return out
+
+                # archived copy next: it answers when the live routes do not
+                if platform in NAME_ARCHIVE:
+                    with archive_lock:
+                        take = archive_slots["left"] > 0
+                        if take:
+                            archive_slots["left"] -= 1
+                    if take:
+                        archived = name_archive_profile(platform, handle)
+                        if archived["state"] == "found":
+                            extra = (" (%s)" % archived["followers"]) if archived.get("followers") else ""
+                            out["rows"].append({"platform": platform,
+                                                "name": archived.get("name") or handle,
+                                                "handle": handle, "url": archived["url"],
+                                                "check": "OK",
+                                                "engine": "Wayback archive, captured %s%s - not a live check"
+                                                          % (archived.get("captured", "?"), extra),
+                                                "name_match": None})
+                            return out
+                        if archived["state"] in ("unknown", "archived") and archived.get("detail"):
+                            out["detail"] = archived["detail"]
+
+                if platform == "facebook":
+                    return out            # the page was already read above
+                verdict = name_direct_profile(platform, handle)
+                if verdict["state"] == "found":
+                    out["rows"].append({"platform": platform,
+                                        "name": verdict.get("name") or handle,
+                                        "handle": handle, "url": verdict["url"],
+                                        "check": "OK", "engine": "direct check",
+                                        "name_match": None})
+                elif verdict["state"] == "missing":
+                    out["missing"] = True
+                else:
+                    out["detail"] = verdict.get("detail") or "no readable page"
+                return out
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=NAME_DIRECT_WORKERS) as pool:
+                futures = {pool.submit(probe, handle): handle for handle in handles}
+                outcomes = []
+                for future in concurrent.futures.as_completed(futures, timeout=None):
+                    try:
+                        outcomes.append(future.result())
+                    except Exception:
+                        outcomes.append({"handle": futures[future], "rows": [],
+                                         "missing": False, "detail": "the read failed"})
+                    if stopping() or time.time() >= direct_deadline + NAME_DIRECT_GRACE:
+                        break
+
+            order = {handle: index for index, handle in enumerate(handles)}
+            for position, outcome in enumerate(sorted(outcomes, key=lambda o: order.get(o["handle"], 99)), start=1):
+                handle = outcome["handle"]
                 if stopping():
                     return [], "", "stopped", "", stats
                 if len(rows) + len(direct_rows) >= limit:
@@ -4737,121 +4872,15 @@ class App(ctk.CTk):
                 self.name_q.put(("direct", (platform, handle, position, len(handles))))
                 stats["direct"] += 1
                 direct_keys.add(handle.lower())
-
-                # a live read first, when the platform has a route that answers
-                fb_page_state = ""
-                if platform == "facebook":
-                    page = name_facebook_plugin(handle)
-                    if page["state"] == "found" and keep({
-                            "platform": platform,
-                            "name": page.get("name") or handle,
-                            "handle": handle, "url": page["url"],
-                            "check": "OK",
-                            "engine": "live Facebook page via the public page plugin",
-                            "name_match": None}, page.get("name")):
-                        continue
-                    # the page itself, read the way a browser reads it: it often
-                    # shows the account's own name, and its landing URL says
-                    # which account an old vanity handle now points at
-                    own = name_fb_page(handle)
-                    fb_page_state = own["state"]
-                    if own["state"] == "found":
-                        if keep({"platform": platform,
-                                 "name": own.get("name") or handle,
-                                 "handle": handle, "url": own["url"],
-                                 "check": "OK", "canonical": own.get("canonical"),
-                                 "engine": "live Facebook page",
-                                 "name_match": None}, own.get("name")):
-                            continue
-                        continue        # the page names someone else
-                    if own["state"] == "missing":
-                        direct_missing += 1
-                        continue
-
-                if platform == "instagram":
-                    # the account's own page first: it answers with the name the
-                    # account shows, which is what decides a guessed handle
-                    own = name_ig_page(handle)
-                    if own["state"] == "found":
-                        if keep({"platform": platform,
-                                 "name": own.get("name") or handle,
-                                 "handle": own.get("handle") or handle,
-                                 "url": own["url"], "check": "OK",
-                                 "canonical": own.get("handle"),
-                                 "engine": "live Instagram page, name read from the page",
-                                 "name_match": None}, own.get("name")):
-                            continue
-                        continue        # the page names someone else
-                    live = name_dumpor_profile(handle)
-                    if live["state"] == "found":
-                        extra = ("  |  %s followers" % live["followers"]) if live.get("followers") else ""
-                        if keep({"platform": platform,
-                                 "name": live.get("name") or handle,
-                                 "handle": handle, "url": live["url"],
-                                 "check": "OK",
-                                 "engine": "live Instagram profile via dumpor mirror%s" % extra,
-                                 "name_match": None}, live.get("name")):
-                            continue
-                    # a second mirror, because dumpor misses some real accounts
-                    mirror = name_igview_profile(handle)
-                    if mirror["state"] == "found":
-                        extra = ("  |  %s followers" % mirror["followers"]) \
-                            if mirror.get("followers") else ""
-                        # this route prints no display name, so there is no name
-                        # to check; the row says so instead of implying a match
-                        if keep({"platform": platform,
-                                 "name": handle,
-                                 "handle": handle, "url": mirror["url"],
-                                 "check": "OK",
-                                 "engine": "live Instagram via insta-stories-viewer, "
-                                           "no name shown%s" % extra,
-                                 "name_match": None}, ""):
-                            continue
-
-                # archived copy next: it answers when the live routes do not, and
-                # every row it produces says snapshot
-                if platform in NAME_ARCHIVE and archive_checked < NAME_ARCHIVE_MAX:
-                    archive_checked += 1
-                    archived = name_archive_profile(platform, handle)
-                    if archived["state"] == "found":
-                        extra = (" (%s)" % archived["followers"]) if archived.get("followers") else ""
-                        if keep({"platform": platform,
-                                 "name": archived.get("name") or handle,
-                                 "handle": handle, "url": archived["url"],
-                                 "check": "OK",
-                                 "engine": "Wayback archive, captured %s%s - not a live check"
-                                           % (archived.get("captured", "?"), extra),
-                                 "name_match": None}, archived.get("name")):
-                            continue
-                    if archived["state"] in ("unknown", "archived") and archived.get("detail"):
-                        archive_note = archived["detail"]
-
-                if platform == "facebook" and fb_page_state:
-                    # the page was already read above: a login wall or a page with
-                    # no name on it is that same answer, not a second check
-                    detail = ("the page answers with a login wall"
-                              if fb_page_state == "wall" else "the page shows no profile name")
-                    if detail not in direct_unknown:
-                        direct_unknown.append(detail)
-                    stats.setdefault("direct_refused", []).append("%s: %s" % (handle, detail))
-                    continue
-
-                verdict = name_direct_profile(platform, handle)
-                if verdict["state"] == "found":
-                    keep({"platform": platform,
-                          "name": verdict.get("name") or handle,
-                          "handle": handle, "url": verdict["url"],
-                          "check": "OK", "engine": "direct check",
-                          "name_match": None}, verdict.get("name"))
-                elif verdict["state"] == "missing":
+                for entry in outcome["rows"]:
+                    keep(entry, entry.get("name"))
+                if outcome["missing"]:
                     direct_missing += 1
-                else:
-                    if verdict.get("detail") not in direct_unknown:
-                        direct_unknown.append(verdict.get("detail") or "no readable page")
+                elif outcome["detail"]:
+                    if outcome["detail"] not in direct_unknown:
+                        direct_unknown.append(outcome["detail"])
                     stats.setdefault("direct_refused", []).append(
-                        "%s: %s" % (handle, verdict.get("detail") or "no readable page"))
-                    if verdict.get("fatal") and platform not in NAME_LIVE_ROUTES:
-                        break                    # the whole platform answers this way
+                        "%s: %s" % (handle, outcome["detail"]))
 
         # every exit from here reports what was really looked at, including the
         # handles read on the platform itself when they found nothing
