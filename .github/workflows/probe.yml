@@ -1,0 +1,17 @@
+name: probe
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: crtlog reachability
+        run: |
+          for t in blnk mogo drive; do
+            printf '%s ' "$t"
+            curl -s -o /dev/null -w "crtlog %{http_code} %{time_total}s\n" -A "checklink-watch/1.0" "https://crtlog.com/api/v1/query?q=$t&limit=100&offset=0"
+          done
+          printf 'crtsh '
+          curl -s -o /dev/null -w "%{http_code} %{time_total}s\n" "https://crt.sh/?q=blnk&output=json"
