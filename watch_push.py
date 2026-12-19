@@ -29,6 +29,7 @@ import watch_upload as U
 HISTORICAL_NAMES = 15288
 MAX_ENTRIES = 5000
 MAX_OWNERSHIP_CHECKS = 60
+AGE_LIMIT_DAYS = 730
 UploadError = U.UploadError
 BRANDS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "watch_brands.json")
 
@@ -122,6 +123,7 @@ def merge_dataset(dataset: dict, stored: dict | None, store: dict, new_entries: 
     # a brand name inside a domain is not proof the domain is not the brand's:
     # the brand's own PKI domain, its foreign subsidiaries and its other TLDs all
     # carry the name. Only a row whose ownership came back "not theirs" is shown.
+    from watch_acronym_rule import would_drop as age_rule
     from watch_ownership import check as ownership_check
     dropped_ownership = 0
     checked = 0
@@ -143,6 +145,15 @@ def merge_dataset(dataset: dict, stored: dict | None, store: dict, new_entries: 
     # value where we do not know it. cert_date is the certificate's own date and
     # never the domain's registration date: a certificate date that is really a
     # registration date would be a false statement on the card.
+    # the age branch: a domain registered longer ago than the limit is not a fresh
+    # impersonation, so it comes off the list (decided 2026-12-19, 730 days)
+    dropped_age = 0
+    for domain, row in list(by_domain.items()):
+        hit, why = age_rule(row, AGE_LIMIT_DAYS)
+        if hit:
+            by_domain.pop(domain)
+            dropped_age += 1
+
     stamp = today + "T00:00:00+00:00"
     official = brand_domains()
     for row in by_domain.values():
@@ -183,6 +194,7 @@ def merge_dataset(dataset: dict, stored: dict | None, store: dict, new_entries: 
         "new_entries_this_run": added,
         "rows_dropped_by_brand_rule": dropped,
         "rows_dropped_by_ownership": dropped_ownership,
+        "rows_dropped_by_age": dropped_age,
         "note": ("Names are kept once and never removed. ct_names_seen is the number of "
                  "names in the store, never less than the 15,288 the site showed before "
                  "the store existed."),
