@@ -27,6 +27,8 @@ import socket
 import ssl
 import urllib.request
 
+from watch_acronym_rule import is_public_institution
+
 UA = {"User-Agent": "checklink-ownership/1.0"}
 DOH = "https://cloudflare-dns.com/dns-query?name=%s&type=NS"
 TIMEOUT = 6.0
@@ -58,6 +60,7 @@ HOLD = {
     "technical-service-portal-test-vodafone.de": "reads like Vodafone's own test portal; AWS nameservers",
     "cytamobile-vodafone.com": "Cyta's Vodafone Cyprus joint venture, not an impersonation",
     "orange.co.th": "Orange Thailand is plausible; CSC corporate DNS like orange.eg",
+    "hsbc-online-banking.co.uk": "seven-year-old domain serving a mail-server page; not the bank's, but not a live phish either",
     "hdb.gov.sg": "Singapore's Housing and Development Board; the acronym collides with the bank and the domain is a government site",
 }
 
@@ -284,6 +287,13 @@ def check(domain, brand_token, official=None, issuer_hint=None, deep=True):
     if tld and (tld in words or tld == (brand_token or "").lower()):
         return {"ownership": "theirs",
                 "why": ["the domain sits under the brand's own top-level domain .%s" % tld]}
+
+    # A government, academic or military domain is never an impersonation target:
+    # hdb.gov.sg is Singapore's Housing and Development Board, not the bank whose
+    # acronym is HDB. This is the repair, not a policy about domain age.
+    if is_public_institution(domain):
+        return {"ownership": "public_institution",
+                "why": ["a government, academic or military domain is never an impersonation target"]}
 
     if domain in HOLD:
         return {"ownership": "unknown", "why": ["held for a hand check: %s" % HOLD[domain]]}
