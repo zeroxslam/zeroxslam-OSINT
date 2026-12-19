@@ -445,6 +445,29 @@ def lookup(query):
             out["local_kind"] = local_kind
             out["local_text"] = local_text
             out["source"] = "no lookup: not a public address"
+            # the useful substitute: the network he is actually on, asked for by
+            # name so nobody reads it as the address that was typed
+            try:
+                mine = _get_json(API_ME)
+            except LookupError as exc:
+                out["own_public_error"] = str(exc)
+                mine = None
+            if isinstance(mine, dict) and mine.get("ip"):
+                own = {"ip": str(mine.get("ip", "")),
+                       "city": str(mine.get("city", "") or ""),
+                       "region": str(mine.get("region", "") or ""),
+                       "country": str(mine.get("country", "") or ""),
+                       "org": str(mine.get("org", "") or ""),
+                       "source": "ipinfo.io / ipquery.io"}
+                loc = str(mine.get("loc", "") or "")
+                if loc:
+                    try:
+                        lat, lon = loc.split(",")
+                        own["maps_url"] = ("https://www.google.com/maps?q=%s,%s"
+                                           % (float(lat), float(lon)))
+                    except (ValueError, IndexError):
+                        pass
+                out["own_public"] = own
             return out
 
     proxy = (os.environ.get("IPINFO_PROXY") or "").strip() or PROXY_DEFAULT
@@ -507,8 +530,29 @@ def as_text(r):
         lines = ["%s  ->  %s" % (r["query"] or "this machine", r["ip"])]
         lines.append("  address  : %s" % (r.get("local_text") or "not a public address"))
         lines.append("  lookup   : none - there is no public record for this address")
-        lines.append("  geolocation: not applicable, so no map")
-        mine = [a for a in local_addresses() if a != r["ip"]]
+        lines.append("  location : none. A local address has no public location, and no")
+        lines.append("             service can place it - Google included. Anything that")
+        lines.append("             claims to is inventing a place.")
+        own = r.get("own_public")
+        if own and own.get("ip"):
+            place = " ".join(x for x in (own.get("city"), own.get("region"), own.get("country")) if x)
+            lines.append("")
+            lines.append("  the network you are on (not the address you typed):")
+            lines.append("    public IP : %s" % own["ip"])
+            if place:
+                lines.append("    location  : %s" % place)
+            if own.get("org"):
+                lines.append("    network   : %s" % own["org"])
+            if own.get("maps_url"):
+                lines.append("    map       : %s" % own["maps_url"])
+                lines.append("                approximate, city level - the network, not a person")
+            lines.append("    source    : %s" % own.get("source", ""))
+        elif r.get("own_public_error"):
+            lines.append("")
+            lines.append("  the network you are on: could not be looked up (%s)"
+                         % r["own_public_error"])
+        mine = [a for a in local_addresses()
+                if a != r["ip"] and not a.startswith("127.") and a != "::1"]
         if mine:
             lines.append("  this machine also has: %s" % ", ".join(mine[:4]))
         return "\n".join(lines)
