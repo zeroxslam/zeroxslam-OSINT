@@ -244,6 +244,8 @@ def merge_dataset(dataset: dict, stored: dict | None, store: dict, new_entries: 
     out["counts"] = {"listed": funnel["listed"], "review": funnel["review"]}
     out["watch"] = {
         "additive": True,
+        "cursor": dataset.get("cursor_next") or 0,
+        "brands_this_run": dataset.get("brands_this_run") or [],
         "historical_names": HISTORICAL_NAMES,
         "stored_names": len(store),
         "new_names_this_run": new_names,

@@ -186,6 +186,22 @@ def crtsh_brand(token, timeout=25):
     return names, "ok"
 
 
+def read_cursor(url, timeout=15):
+    """Where the last run stopped, kept in the published dataset itself."""
+    body, status = fetch((url or "").rstrip("/") + "/", timeout=timeout, tries=1)
+    if body is None:
+        return 0
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return 0
+    watch = data.get("watch") or {}
+    try:
+        return int(watch.get("cursor") or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def ct_logs(limit=2, timeout=20):
     """A couple of usable logs from Google's public CT log list."""
     body, status = fetch(CT_LOG_LIST, timeout=timeout, tries=1)
@@ -540,6 +556,11 @@ def main():
     ap.add_argument("--skip-live-tail", action="store_true")
     ap.add_argument("--live-tail-entries", type=int, default=6000)
     ap.add_argument("--live-tail-logs", type=int, default=6)
+    ap.add_argument("--brands-per-run", type=int, default=20,
+                    help="how many brands one run covers (crtlog's free tier allows 20 lookups a day)")
+    ap.add_argument("--start-at", type=int, default=-1,
+                    help="brand index to start from; -1 reads the cursor the last run left in the dataset")
+    ap.add_argument("--watch-url", default="https://checklink-watch.elmarakbyeyad.workers.dev")
     ap.add_argument("--names-out", default="",
                     help="also write every certificate name seen, with its first date, for the merge")
     ap.add_argument("--window-days", type=int, default=120)
@@ -560,8 +581,22 @@ def main():
                      "live_tail": {"health": "skipped", "names": 0}}
     started = time.time()
 
+    # ---- which slice of the brand list this run covers ----
+    total_brands = len(brands)
+    cursor = args.start_at
+    if cursor < 0:
+        cursor = read_cursor(args.watch_url)
+    cursor = cursor % total_brands if total_brands else 0
+    if args.brands_per_run and args.brands_per_run < total_brands:
+        run_brands = [brands[(cursor + i) % total_brands] for i in range(args.brands_per_run)]
+    else:
+        run_brands = list(brands)
+    next_cursor = (cursor + len(run_brands)) % total_brands if total_brands else 0
+    print("brand window %d..%d of %d (next run starts at %d)"
+          % (cursor + 1, cursor + len(run_brands), total_brands, next_cursor + 1), file=sys.stderr)
+
     crtsh_failures = 0
-    for i, brand in enumerate(brands, 1):
+    for i, brand in enumerate(run_brands, 1):
         names, health = crtlog_brand(brand["token"], args.per_brand, args.max_pages, args.pause)
         if health != "ok":
             source_health["crtlog"]["health"] = health
@@ -574,11 +609,11 @@ def main():
         if health == "rate_limited":
             print("crtlog rate limit reached at brand %d of %d. Anonymous access allows 20 searches a day; "
                   "set CRTLOG_API_KEY for 500 a day. Stopping the brand loop here."
-                  % (i, len(brands)), file=sys.stderr)
+                  % (i, len(run_brands)), file=sys.stderr)
             break
         if time.time() - started > args.max_seconds:
             print("time budget of %d s reached after brand %d of %d; stopping the brand loop here."
-                  % (args.max_seconds, i, len(brands)), file=sys.stderr)
+                  % (args.max_seconds, i, len(run_brands)), file=sys.stderr)
             break
         if not args.skip_crtsh and crtsh_failures < 3:
             cnames, chealth = crtsh_brand(brand["token"])
@@ -755,7 +790,9 @@ def main():
             "cleared": 0,
             "dead": dead,
         },
-        "brands_covered": len(brands),
+        "brands_covered": total_brands,
+        "brands_this_run": [b["token"] for b in run_brands],
+        "cursor_next": next_cursor,
         "source_health": source_health,
         "publish_ok": publish_ok,
         "legs_missing": legs_missing,
