@@ -2923,12 +2923,16 @@ def name_verify_link(url, platform, timeout=NAME_VERIFY_TIMEOUT):
         return "rate limited, open to verify"
 
     low = body.lower()
-    for marker in cfg["not_found"]:
-        if marker in low:
-            return "dead (page says not found)"
-    for marker in cfg["wall"]:
-        if marker in low:
-            return "reachable (login wall)"
+    # a page that asks for a login is a page that could not be read, never a
+    # page that says the account is gone: the generic "page not found" marker
+    # also appears in those shells, and reading it as proof dropped real rows
+    specific = [m for m in cfg["not_found"] if m != "page not found"]
+    if any(marker in low for marker in specific):
+        return "dead (page says not found)"
+    if any(marker in low for marker in cfg["wall"]):
+        return "reachable (login wall)"
+    if "page not found" in low:
+        return "dead (page says not found)"
     if status == 200:
         return "OK"
     return "unchecked (HTTP %d)" % status
