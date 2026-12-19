@@ -12,7 +12,8 @@ The token is never in this file: it comes from the environment.
     python watch_upload.py --file watch_dataset.json
     python watch_upload.py --file watch_dataset.json --dry-run
 
-Exit codes: 0 pushed (or dry-run OK), 1 refused, 2 could not reach the Worker.
+Exit codes: 0 pushed (or dry-run OK), 1 refused, 2 could not reach the Worker,
+3 a source was missing so nothing was sent (the site keeps what it shows).
 """
 
 from __future__ import annotations
@@ -37,6 +38,10 @@ MAX_BYTES = 8 * 1024 * 1024
 
 class UploadError(Exception):
     """Raised when the Worker refuses the dataset; the message is the Worker's own reason."""
+
+
+class SourceMissing(UploadError):
+    """The scan ran without one of its sources, so its numbers are incomplete."""
 
 
 def _check_shape(data: Any) -> str:
@@ -127,7 +132,12 @@ def fetch_full(url: str | None = None) -> dict:
 
 
 def guard(dataset: dict, url: str | None = None, min_ratio: float = 0.5, force: bool = False) -> None:
-    """Refuse to overwrite good numbers with an empty or badly shrunken run."""
+    """Refuse to overwrite good numbers with an empty, shrunken or one-legged run."""
+    if dataset.get("publish_ok") is False:
+        missing = ", ".join(dataset.get("legs_missing") or []) or "a source"
+        raise SourceMissing(
+            "this scan is missing a source (%s), so its numbers are incomplete; "
+            "keeping the data the Worker already holds" % missing)
     if not dataset.get("entries"):
         raise UploadError("the new dataset has no entries; refusing to overwrite what the Worker holds")
     new_names = (dataset.get("funnel") or {}).get("ct_names_seen")
@@ -184,6 +194,9 @@ def main(argv: list[str] | None = None) -> int:
         print("pushed:")
         print(json.dumps(answer, ensure_ascii=False, indent=2))
         return 0
+    except SourceMissing as exc:
+        print(f"source down, kept previous data: {exc}", file=sys.stderr)
+        return 3
     except UploadError as exc:
         print(f"refused: {exc}", file=sys.stderr)
         return 1

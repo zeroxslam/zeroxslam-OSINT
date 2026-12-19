@@ -22,6 +22,7 @@ Nothing is uploaded, pushed or sent by this script. It only writes --out.
 """
 
 import argparse
+import base64
 import datetime as dt
 import json
 import os
@@ -32,6 +33,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+
+try:
+    from cryptography import x509
+except ImportError:  # the live tail needs it; the other two legs do not
+    x509 = None
 
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
@@ -44,6 +50,7 @@ CRTLOG_KEY = os.environ.get("CRTLOG_API_KEY", "").strip()
 CRTLOG_SPACING = 1.05 if CRTLOG_KEY else 5.2
 CRTSH = "https://crt.sh/"
 RDAP = "https://www.rdap.net/domain/"
+CT_LOG_LIST = "https://www.gstatic.com/ct/log_list/v3/log_list.json"
 
 # payment / urgency words that turn a brand name into a lure
 LURES = [
@@ -177,6 +184,106 @@ def crtsh_brand(token, timeout=25):
                 if n:
                     names.setdefault(n, row.get("not_before_ts"))
     return names, "ok"
+
+
+def ct_logs(limit=2, timeout=20):
+    """A couple of usable logs from Google's public CT log list."""
+    body, status = fetch(CT_LOG_LIST, timeout=timeout, tries=1)
+    if body is None:
+        return []
+    try:
+        data = json.loads(body)
+    except ValueError:
+        return []
+    picked = []
+    for operator in data.get("operators") or []:
+        for log in operator.get("logs") or []:
+            state = log.get("state") or {}
+            url = (log.get("url") or "").rstrip("/")
+            if ("usable" in state or "readonly" in state) and url.startswith("https://"):
+                picked.append(url)
+    return picked[:limit]
+
+
+def leaf_sans(leaf_input):
+    """The DNS names inside one CT log entry (base64 MerkleTreeLeaf)."""
+    if x509 is None:
+        return []
+    try:
+        raw = base64.b64decode(leaf_input)
+    except Exception:
+        return []
+    if len(raw) < 15:
+        return []
+    if int.from_bytes(raw[10:12], "big") != 0:      # 0 = x509_entry
+        return []
+    clen = int.from_bytes(raw[12:15], "big")
+    der = raw[15:15 + clen]
+    if not der:
+        return []
+    try:
+        cert = x509.load_der_x509_certificate(der)
+    except Exception:
+        return []
+    out = []
+    try:
+        ext = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName)
+        out.extend(ext.value.get_values_for_type(x509.DNSName))
+    except Exception:
+        pass
+    return out
+
+
+def _ct_page(job):
+    log_url, first, last, timeout = job
+    body, status = fetch("%s/ct/v1/get-entries?start=%d&end=%d" % (log_url, first, last),
+                         timeout=timeout, tries=1)
+    if body is None:
+        return []
+    try:
+        return json.loads(body).get("entries") or []
+    except ValueError:
+        return []
+
+
+def live_tail(tokens, entries=6000, logs_limit=6, workers=8, timeout=20):
+    """The newest entries in public CT logs, kept only where a brand word appears.
+
+    A certificate appears here minutes after it is issued, before the keyword
+    indexes have picked it up. Bounded: a fixed number of entries per log, and
+    the log answers about 27 entries per request however many are asked for.
+    """
+    if x509 is None:
+        return {}, "unavailable"
+    jobs = []
+    for log_url in ct_logs(limit=logs_limit):
+        body, status = fetch(log_url + "/ct/v1/get-sth", timeout=timeout, tries=1)
+        if body is None:
+            continue
+        try:
+            size = int(json.loads(body).get("tree_size") or 0)
+        except (ValueError, TypeError):
+            continue
+        if size <= 0:
+            continue
+        first = max(0, size - entries)
+        while first < size:
+            last = min(first + 127, size - 1)
+            jobs.append((log_url, first, last, timeout))
+            first = last + 1
+    if not jobs:
+        return {}, "failed"
+    names = {}
+    seen = 0
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        for rows in pool.map(_ct_page, jobs):
+            seen += len(rows)
+            for row in rows:
+                for san in leaf_sans(row.get("leaf_input") or ""):
+                    n = clean_name(san)
+                    if n and any(t in n for t in tokens):
+                        names.setdefault(n, None)
+    return names, ("ok" if seen else "failed")
 
 
 def rdap_lookup(domain, timeout=20):
@@ -430,6 +537,9 @@ def main():
     ap.add_argument("--pause", type=float, default=0.5)
     ap.add_argument("--max-seconds", type=int, default=1500)
     ap.add_argument("--skip-crtsh", action="store_true")
+    ap.add_argument("--skip-live-tail", action="store_true")
+    ap.add_argument("--live-tail-entries", type=int, default=6000)
+    ap.add_argument("--live-tail-logs", type=int, default=6)
     ap.add_argument("--window-days", type=int, default=120)
     ap.add_argument("--panel-workers", type=int, default=8)
     ap.add_argument("--no-panel", action="store_true")
@@ -444,7 +554,8 @@ def main():
 
     all_names = {}
     source_health = {"crtlog": {"health": "ok", "names": 0},
-                     "crtsh": {"health": "skipped", "names": 0}}
+                     "crtsh": {"health": "skipped", "names": 0},
+                     "live_tail": {"health": "skipped", "names": 0}}
     started = time.time()
 
     crtsh_failures = 0
@@ -483,6 +594,16 @@ def main():
                     all_names[n] = nb
             time.sleep(args.pause)
         time.sleep(CRTLOG_SPACING)
+
+    # ---- live tail: the newest CT entries, filtered to the brand words ----
+    if not args.skip_live_tail:
+        lt_names, lt_health = live_tail({b["token"].lower() for b in brands},
+                                       entries=args.live_tail_entries,
+                                       logs_limit=args.live_tail_logs)
+        source_health["live_tail"] = {"health": lt_health, "names": len(lt_names)}
+        for n in lt_names:
+            all_names.setdefault(n, None)
+        print("[live_tail] %5d names (%s)" % (len(lt_names), lt_health), file=sys.stderr)
 
     # ---- matching ----
     brand_tokens = [(b["token"].lower(), b) for b in brands]
@@ -583,6 +704,14 @@ def main():
     listed = sum(1 for e in entries if e["state"] == "listed")
     review = sum(1 for e in entries if e["state"] == "review")
 
+    legs_missing = [leg for leg, info in source_health.items()
+                    if info.get("health") in ("failed", "rate_limited", "unavailable")
+                    or (info.get("names") or 0) == 0]
+    publish_ok = not legs_missing
+    if not publish_ok:
+        print("source leg missing (%s): this run must not publish; the Worker keeps what it has."
+              % ", ".join(legs_missing), file=sys.stderr)
+
     now = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
     payload = {
         "version": 1,
@@ -608,6 +737,8 @@ def main():
         },
         "brands_covered": len(brands),
         "source_health": source_health,
+        "publish_ok": publish_ok,
+        "legs_missing": legs_missing,
         "entries": entries,
         "families": [],
     }
