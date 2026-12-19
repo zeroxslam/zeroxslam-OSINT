@@ -45,11 +45,15 @@ jobs:
           CHECKLINK_WATCH_TOKEN: ${{ secrets.WATCH_TOKEN }}
         run: |
           set +e
-          python watch_push.py --file watchlist.json --names-file names.json
+          python watch_push.py --file watchlist.json --names-file names.json 2>push.err
           code=$?
+          cat push.err
           if [ $code -eq 3 ]; then
             echo "::warning::no certificate source answered this run, so the site keeps the numbers it already shows"
             exit 0
+          fi
+          if [ $code -ne 0 ]; then
+            echo "::error::push failed (exit $code): $(tail -c 600 push.err | tr '\n' ' ')"
           fi
           exit $code
 
