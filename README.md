@@ -8,6 +8,31 @@ both copyright notices and must travel with the code. Everything listed under
 "What is different from the original" is the work of **zeroxslam**;
 everything else is the original author's.
 
+## صور من الأداة
+
+<img src="docs/screenshots/main-window.png" alt="النافذة الرئيسية" width="900">
+
+**النافذة الرئيسية** — التبويبات الستة: يوزرنيم، اسم، IP، دومين، إيميل، تليفون.
+
+<img src="docs/screenshots/name-search.png" alt="بحث بالاسم" width="900">
+
+**بحث بالاسم** — بحث واحد عن "Sydney Sweeney" رجّع 13 حساب انستجرام، كلهم متأكدين واتلقّوا عن طريق ياهو.
+
+## Install and run (Windows)
+
+1. Open the repository page, press **Code**, then **Download ZIP**, and unpack it.
+   The repository is private, so a plain `git clone` will ask for a password.
+2. Install Python 3.10 or newer from python.org. Keep **tcl/tk and IDLE** ticked
+   in the installer; that is the `tkinter` module the window needs.
+3. In cmd, inside the unpacked folder:
+
+```bat
+py -m pip install -r requirements.txt
+py app.py
+```
+
+`py app.py` opens the app window. Nothing runs in the background.
+
 ## Install and run (Linux, including Kali)
 
 One tool lives in this repository: the Python OSINT app at the root. Everything
@@ -210,3 +235,4 @@ the Sherlock notice as well as this fork's.
 The site entries in `data.json` that were imported from **Maigret** keep
 Maigret's MIT terms: see [CREDITS.md](CREDITS.md) for what was taken, who wrote
 it, and Maigret's full licence text with its copyright line.
+
