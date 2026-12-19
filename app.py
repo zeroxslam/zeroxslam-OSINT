@@ -1009,10 +1009,10 @@ def name_check_candidate(candidate, sites, stop_event=None, threads=DEFAULT_THRE
 # which source ignored it.
 # =====================================================================
 
-NAME_SOURCES = ("duckduckgo", "yahoo", "brave", "mojeek", "bing", "yandex", "startpage")
-NAME_SOURCE_LABEL = {"duckduckgo": "DuckDuckGo", "yahoo": "Yahoo", "brave": "Brave",
-                     "mojeek": "Mojeek", "bing": "Bing", "yandex": "Yandex",
-                     "startpage": "Startpage"}
+NAME_SOURCES = ("bingrss", "duckduckgo", "yahoo", "brave", "mojeek", "bing", "yandex", "startpage")
+NAME_SOURCE_LABEL = {"bingrss": "Bing RSS", "duckduckgo": "DuckDuckGo", "yahoo": "Yahoo",
+                     "brave": "Brave", "mojeek": "Mojeek", "bing": "Bing",
+                     "yandex": "Yandex", "startpage": "Startpage"}
 NAME_SOURCE_DELAY = 1.5                  # seconds between two sources, same platform
 NAME_ENGINE_WORKERS = 4                  # engine questions asked at the same time
 NAME_ENGINE_DEADLINE = 18.0              # seconds; one slow engine cannot hold the run
@@ -1339,6 +1339,48 @@ def name_yahoo_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
     raise NameBlocked(reason)
 
 
+NAME_BINGRSS_URL = "https://www.bing.com/search"
+
+
+def name_bingrss_search(query, timeout=NAME_REQUEST_TIMEOUT, page=0):
+    """One Bing query through its RSS feed. Raises NameBlocked.
+
+    Bing's HTML page ignores site: and its JSON API needs a key, but the RSS
+    form answers a plain request with no key and no card, and it does carry the
+    results: for a name search the top of the list is usually the account's own
+    profile page, which the on-platform filter then keeps or rejects on its name.
+    """
+    params = {"q": query, "format": "rss", "count": 30}
+    if page:
+        params["first"] = 1 + 30 * page
+    url = NAME_BINGRSS_URL + "?" + urllib.parse.urlencode(params)
+    try:
+        response = requests.get(url, headers=NAME_BROWSER_HEADERS, timeout=timeout,
+                                allow_redirects=True,
+                                proxies=(({"http": NAME_PROXY, "https": NAME_PROXY})
+                                         if NAME_PROXY else None))
+    except Exception as exc:
+        raise NameBlocked("Bing RSS: %s" % type(exc).__name__)
+    if response.status_code in (403, 429) or response.status_code >= 500:
+        raise NameBlocked("Bing RSS answered HTTP %d" % response.status_code)
+    body = response.text or ""
+    if name_looks_blocked(response.status_code, body):
+        raise NameBlocked("Bing RSS answered with a block page")
+    items = []
+    for block in re.findall(r"<item>(.*?)</item>", body, re.S):
+        link = re.search(r"<link>(.*?)</link>", block, re.S)
+        title = re.search(r"<title>(.*?)</title>", block, re.S)
+        desc = re.search(r"<description>(.*?)</description>", block, re.S)
+        if not link:
+            continue
+        items.append({
+            "url": html.unescape(re.sub(r"<!\[CDATA\[(.*?)\]\]>", r"\1", link.group(1), flags=re.S)).strip(),
+            "title": html.unescape(re.sub(r"<[^>]+>", "", title.group(1))).strip() if title else "",
+            "snippet": html.unescape(re.sub(r"<[^>]+>", " ", desc.group(1))).strip()[:300] if desc else "",
+        })
+    return items
+
+
 NAME_YANDEX_URL = "https://yandex.com/search/?text="
 NAME_YANDEX_ANOMALY = ("captcha", "are you a robot", "confirm you are not a robot",
                        "unusual traffic", "access denied", "showcaptcha")
@@ -1433,6 +1475,8 @@ def name_source_search(source, platform, name, query=None, page=0, proxy=None):
     _name_proxy_current = proxy
     if query is None:
         query = name_query_for(platform, name)
+    if source == "bingrss":
+        return name_bingrss_search(query, page=page)
     if source == "duckduckgo":
         return name_ddg_search(query, page=page)
     if source == "yahoo":
