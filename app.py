@@ -2631,10 +2631,48 @@ def name_handle_from_text(text):
     return None
 
 
+NAME_SHORTCODE_RE = re.compile(r"^[A-Za-z0-9_-]{11}$")
+
+
+def name_clean_text(text):
+    """A display name as plain text, with markup and scraped ids removed.
+
+    A search title or a scraped page fragment can carry markup into a row:
+    'Cristiano Ronaldo ..."> www.instagram.com' is the tail of an attribute,
+    and an Instagram page read can put the post shortcode in front of the
+    name ('DRPzD6oCLFZ Cristiano Ronaldo'). Both read as a bug on screen, so
+    the name is stripped to plain text before it is ever shown.
+    """
+    if not text:
+        return ""
+    text = str(text)
+    for _ in range(2):                       # '&amp;lt;b&amp;gt;' needs two passes
+        text = html.unescape(text)
+    text = re.sub(r"<[^>]*>", " ", text)                    # tags
+    text = re.sub(r"&[a-zA-Z#0-9]{2,8};", " ", text)       # an entity with no fix
+    text = re.sub(r'["\u201d]+', " ", text)               # a broken attribute tail: ">
+    text = re.sub(r"\s*>\s*", " ", text)
+    text = re.sub(r"\s+", " ", text).strip()
+    # a domain breadcrumb left over at the end is not part of the name
+    text = re.sub(r"\s+(?:www\s*\.\s*)?[a-z0-9-]+\s*\.\s*"
+                  r"(?:com|net|org|co|io|me)\b\s*$", "", text, flags=re.I).strip()
+    # a scraped marker in front of a name: "p · DMYB0xeReZu Sydney S"
+    text = re.sub(r"^(?:p|reel|reels|post|posts|tv|explore|stories|profile)"
+                  r"\s*[\u00b7\u2022|:]\s*", "", text, flags=re.I).strip()
+    # an 11-character Instagram shortcode in front of a name is a scraped id
+    parts = text.split(" ", 1)
+    if len(parts) == 2 and NAME_SHORTCODE_RE.match(parts[0]) and \
+            re.search(r"[A-Z]", parts[0]) and re.search(r"[a-z]", parts[0]) and \
+            re.search(r"[0-9]", parts[0]):
+        text = parts[1].strip()
+    text = re.sub(r"[.\u2026]+$", "", text).strip()   # a scraped ellipsis tail
+    return text.strip(" -\u2013\u2014|\u2022\u00b7,")
+
+
 def name_display_from_title(title, handle=None):
     if not title:
         return ""
-    text = title
+    text = name_clean_text(title) or str(title).strip()
     # a search result title can arrive as a breadcrumb instead of a name:
     # "www. instagram . com › ellie_minaa Ellie Mina". Keep the name.
     if "\u203a" in text or "\u00bb" in text:
@@ -2642,7 +2680,15 @@ def name_display_from_title(title, handle=None):
     text = re.sub(r"^(?:www\s*\.\s*)?[a-z0-9-]+\s*\.\s*(?:com|net|org|co|io)\b\s*",
                   "", text, flags=re.I).strip()
     if handle and text.lower().startswith(str(handle).lower()):
-        text = text[len(str(handle)):].strip(" -\u2013\u2014|\u2022\u00b7,")
+        rest = text[len(str(handle)):]
+        after = rest[:1]
+        # strip the handle only when it reads as a handle in front of a name:
+        # "sadiesink_ Sadie Sink" -> "Sadie Sink", but "Cristiano Ronaldo" with
+        # handle "cristiano" keeps its first name, because there the handle is
+        # the name itself
+        if rest and (re.search(r"[0-9_.]", str(handle)) or
+                     after in "-\u2013\u2014|\u2022\u00b7,:("):
+            text = rest.lstrip(" -\u2013\u2014|\u2022\u00b7,:")
     cuts = [" (@" + handle + ")" if handle else None, " (@", " (", " \u2022", " |",
             " - ", " \u2013 ", " \u2014 "]
     for cut in cuts:
@@ -2653,7 +2699,7 @@ def name_display_from_title(title, handle=None):
             text = text[:i]
             break
     text = text.strip(" -\u2013\u2014|\u2022\u00b7,")
-    return text or title.strip()
+    return name_clean_text(text) or name_clean_text(title)
 
 
 def name_words(text):
@@ -4058,7 +4104,8 @@ class App(ctk.CTk):
         if not entry:
             return
         pinned = dict(NAME_ORDER)[key]
-        title = account["name"] or account["handle"]
+        title = (name_display_from_title(account.get("name") or "",
+                                         account["handle"]) or account["handle"])
         w = self._make_row(self.name_box, "%s   @%s" % (title, account["handle"]), self.icons[pinned])
         w["frame"].pack_configure(after=entry["last"])      # keep it under its own platform
         entry["last"] = w["frame"]
@@ -4340,6 +4387,18 @@ class App(ctk.CTk):
     # Runs after the Bing pass, on the worker thread, and reports through the
     # same name_q queue so the window never blocks and Stop / Esc still work.
     # =====================================================================
+
+    def _site_icon(self, site_name):
+        """The real platform icon for a site name, and the letter badge only if none.
+
+        The 481-site rows were drawn with the generic "TW" badge even when the
+        site was Instagram, Facebook or Telegram, which is the lettered square
+        that stood out next to the real icons in the main list.
+        """
+        key = self.site_to_pinned.get((site_name or "").strip().lower())
+        if key and key in self.icons:
+            return self.icons[key]
+        return self.web_icon
 
     def _name_badge(self, w, text, color=MUTED):
         """A small source tag under the link: Bing search, 481 sites, or both."""
@@ -5006,7 +5065,8 @@ class App(ctk.CTk):
                         w["source_lbl"].configure(
                             text="%s + 481 sites" % row.get("engine", "search"), fg=GREEN)
                     return
-        w = self._make_row(self.name_site_box, "%s   @%s" % (site, username), self.web_icon)
+        w = self._make_row(self.name_site_box, "%s   @%s" % (site, username),
+                           self._site_icon(site))
         self._set_row(w, "found", url)
         self._name_badge(w, "481 sites  |  found as @%s" % username)
         self.name_site_rows.append(w)

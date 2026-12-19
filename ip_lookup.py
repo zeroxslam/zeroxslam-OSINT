@@ -597,7 +597,9 @@ def as_text(r):
         lines.append("  resolved from domain")
     if r["hostname"]:
         lines.append("  hostname : %s" % r["hostname"])
-    place = " ".join(x for x in (r["country_flag"], r["city"], r["region"], r["country"]) if x)
+    # no flag emoji here: the panel's font has no glyph for it and it came out
+    # as two empty boxes, which reads as a bug. The country name is printed.
+    place = " ".join(x for x in (r["city"], r["region"], r["country"]) if x)
     lines.append("  location : %s" % (place or "unknown"))
     if r["postal"]:
         lines.append("  postal   : %s" % r["postal"])
@@ -608,10 +610,10 @@ def as_text(r):
     if r["loc"]:
         lines.append("  coords   : %s" % r["loc"])
     if r.get("maps_url"):
-        # approximate and city-level: the coordinates a geolocation service gives
-        # for an address are the city or the provider's hub, never the person
-        lines.append("  map      : %s" % r["maps_url"])
-        lines.append("             approximate, city level - not the exact position")
+        # the link is printed in full on its own line so it can be read and
+        # clicked on screen; the Open button in the panel opens this first link
+        lines.append("  map      : approximate, city level - not the exact position")
+        lines.append("  %s" % r["maps_url"])
     lines.append("  source   : %s" % r["source"])
     lines.extend(_enrich_lines(r))
     return "\n".join(lines)
